@@ -490,10 +490,21 @@ regenerates both artifacts, rejects stale output, and rejects direct frontend
 network access outside the transport. This makes an API change a coordinated
 change to the runtime, contract, generated types, resource client, and tests.
 
+The editor keeps one draft in memory when the server reports an expired
+session. `app/pasteDraft.ts` hands it back only to the same account and form
+URL after login in that tab. Reloading the tab loses the draft; browser storage
+is never used for draft content or files. `app/pasteSubmission.ts` keeps the
+creation key stable for an unchanged payload and file selection. An edit that
+gets a precondition failure can retry once using a freshly fetched source ETag,
+only when views increased and all editable fields, modification time and
+attachment IDs match. Upload retries after a successful edit skip the content
+update unless the user has made further changes.
+
 The query cache is kept separate from navigation: it deduplicates and retains
 resource reads, treats successful reads as fresh for a short bounded interval,
 invalidates them after mutations, and lets list pages render cached data while
-refreshing stale entries. The shared page loader prevents an older
+refreshing stale entries. It trims settled entries to a 64-entry budget without
+interrupting outstanding loads. The shared page loader prevents an older
 response or error from replacing a newer query, while navigation readiness
 determines only when the new page is structurally ready for focus and scroll
 restoration. Collection pages own their page envelope, totals, pagination, and

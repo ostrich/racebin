@@ -1,6 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isSaving, transitionSave, type SaveState } from "./editorWorkflow";
+import { withEditRevision, creationAttempt } from "./pasteSubmission";
+import { ApiError, getPasteSource } from "../api";
 import type { Paste } from "../types";
+
+vi.mock("../api", async (original) => ({
+  ...(await original<typeof import("../api")>()),
+  getPasteSource: vi.fn()
+}));
 
 const paste: Paste = {
   id: "example",
@@ -53,5 +60,30 @@ describe("editor save workflow", () => {
     expect(() => transitionSave(saving, { type: "start" })).toThrow();
     expect(() => transitionSave(saving, { type: "attachments-saved" })).toThrow();
     expect(transitionSave(saving, { type: "failed", message: "offline" }).phase).toBe("failed");
+  });
+});
+
+describe("editor revisions", () => {
+  it("retries once across a new view but never across someone else's edit", async () => {
+    const source = { ...paste, _etag: '"old"' };
+    const latest = { ...paste, read_count: 1, _etag: '"new"' };
+    const conflict = new ApiError(412, "stale");
+    const save = vi.fn().mockRejectedValueOnce(conflict).mockResolvedValueOnce("ok");
+    vi.mocked(getPasteSource).mockResolvedValueOnce(latest);
+    await expect(withEditRevision(source, save)).resolves.toBe("ok");
+    expect(save.mock.calls).toEqual([[source._etag], [latest._etag]]);
+    save.mockClear().mockRejectedValue(conflict);
+    vi.mocked(getPasteSource).mockResolvedValueOnce({ ...latest, content: "another edit" });
+    await expect(withEditRevision(source, save)).rejects.toBe(conflict);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+  it("renews the key when the payload or file selection changes", () => {
+    const key = creationAttempt();
+    const file = new File(["a"], "test.txt");
+    const first = key({}, [file]);
+    expect(key({}, [file])).toBe(first);
+    const next = key({ title: "new" }, [file]);
+    expect(next).not.toBe(first);
+    expect(key({ title: "new" }, [new File(["b"], "test.txt")])).not.toBe(next);
   });
 });

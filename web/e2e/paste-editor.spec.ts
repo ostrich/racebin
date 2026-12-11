@@ -954,6 +954,7 @@ test("failed edit attachment upload preserves the saved revision and retry state
 }) => {
   await mockApi(page, true);
   const patchHeaders: string[] = [];
+  const uploadHeaders: string[] = [];
   await page.route("**/api/v1/pastes/sample-paste**", async (route) => {
     const request = route.request();
     const pathname = new URL(request.url()).pathname;
@@ -967,6 +968,7 @@ test("failed edit attachment upload preserves the saved revision and retry state
       });
     }
     if (pathname.endsWith("/attachments") && request.method() === "POST") {
+      uploadHeaders.push(request.headers()["if-match"] ?? "");
       return route.fulfill({
         status: 422,
         contentType: "application/problem+json",
@@ -988,5 +990,8 @@ test("failed edit attachment upload preserves the saved revision and retry state
   );
   await expect(page).toHaveURL(/\/pastes\/sample-paste\/edit$/);
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect.poll(() => patchHeaders).toEqual(["*", '"paste-sample-paste-2"']);
+  await expect
+    .poll(() => uploadHeaders)
+    .toEqual(['"paste-sample-paste-2"', '"paste-sample-paste-2"']);
+  expect(patchHeaders).toEqual(["*"]);
 });

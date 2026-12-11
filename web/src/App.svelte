@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { preserveDraft } from "./app/pasteDraft";
   import { onMount } from "svelte";
   import ConfirmDialog from "./components/ConfirmDialog.svelte";
   import Shell from "./components/Shell.svelte";
@@ -48,8 +49,15 @@
       })
     );
     setSessionInvalidHandler(() => {
+      const owner = $appState.session.user?.id;
+      const preserved = owner !== undefined && preserveDraft(owner);
       replaceSession({ authenticated: false, permissions: [] });
-      showNotice("Your session has ended. Log in again to continue.", "error");
+      showNotice(
+        preserved
+          ? "Session ended. Log in again in this tab to recover your draft."
+          : "Your session has ended. Log in again to continue.",
+        "error"
+      );
       void navigate("/login", { replace: true, discardConfirmed: true });
     });
     let stopNavigation: (() => void) | undefined;

@@ -1,18 +1,12 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import {
     convertPaste,
-    createPaste,
-    createPasteWithAttachments,
     deletePaste as deletePasteRequest,
     getPasteSource,
     listFolders,
-    updatePaste,
     uploadAttachments,
-    type Conversion,
-    type CreatePasteInput,
-    type FlatCreateInput,
-    type UpdatePasteInput
+    type Conversion
   } from "../api";
   import AttachmentList from "../components/AttachmentList.svelte";
   import AttachmentPicker from "../components/AttachmentPicker.svelte";
@@ -37,12 +31,14 @@
   import type { Folder, FolderOverview, Paste } from "../types";
 
   type ContentKind = "text" | "markdown";
-  import {
-    type ExpirationMode,
-    initialExpiration,
-    localDateTime,
-    createExpiration
-  } from "../app/pasteExpiration";
+  import { type ExpirationMode, initialExpiration, localDateTime } from "../app/pasteExpiration";
+  import { registerDraft, takeDraft } from "../app/pasteDraft";
+  import { creationAttempt, submitContent, withEditRevision } from "../app/pasteSubmission";
+  let key = creationAttempt();
+  let mounted = true;
+  onDestroy(() => {
+    mounted = false;
+  });
   let originalExpiration = "";
 
   let { pasteId }: { pasteId?: string } = $props();
@@ -63,7 +59,7 @@
   let visibility = $state("unlisted");
   let expirationMode = $state<ExpirationMode>("never");
   let expiresAt = $state("");
-  let readLimit = $state("");
+  let readLimit = $state<string | number | undefined>("");
   let saveState = $state<SaveState>({ phase: "idle" });
   let conversionState = $state<ConversionState>({ phase: "idle" });
   let submitting = $derived(isSaving(saveState));
@@ -233,6 +229,31 @@
     });
   }
 
+  onDestroy(
+    registerDraft(() =>
+      dirty
+        ? {
+            title,
+            content,
+            markdown,
+            contentKind,
+            richMode,
+            folderId,
+            language,
+            visibility,
+            expirationMode,
+            expiresAt,
+            readLimit,
+            selectedAttachments,
+            baseline,
+            originalExpiration,
+            paste,
+            key
+          }
+        : null
+    )
+  );
+
   onMount(() => {
     void listFolders()
       .then((result) => {
@@ -241,6 +262,30 @@
       .catch((reason) =>
         showNotice(reason instanceof Error ? reason.message : "Unable to load folders", "error")
       );
+    const recovered = takeDraft($appState.session.user?.id);
+    if (recovered) {
+      ({
+        title,
+        content,
+        markdown,
+        contentKind,
+        richMode,
+        folderId,
+        language,
+        visibility,
+        expirationMode,
+        expiresAt,
+        readLimit,
+        selectedAttachments,
+        baseline,
+        originalExpiration,
+        paste,
+        key
+      } = recovered);
+      initialized = true;
+      initialLoadReady();
+      return;
+    }
     loading = Boolean(pasteId);
     if (!pasteId) {
       initialize();
@@ -376,43 +421,30 @@
       showNotice("Selected attachments exceed the server upload limit.", "error");
       return;
     }
+    const uploadOnly = paste && selected.length > 0 && baseline === snapshot("");
     saveState = transitionSave(saveState, { type: "start" });
-    let created: Paste | undefined;
     try {
-      const body = {
-        title,
-        body:
-          contentKind === "markdown"
-            ? { format: "markdown", content: markdown }
-            : { format: "text", content, language: canonicalLanguage },
-        visibility,
-        ...(pasteId
-          ? expiresAt === originalExpiration
-            ? {}
-            : { expires_at: expiresAt ? new Date(expiresAt).toISOString() : null }
-          : createExpiration(expiresAt)),
-        ...(pasteId || readLimit ? { read_limit: readLimit ? Number(readLimit) : null } : {}),
-        ...(canOrganize && (pasteId || folderId)
-          ? { folder_id: folderId ? Number(folderId) : null }
-          : {})
-      };
-      if (pasteId) {
-        created = await updatePaste(pasteId, body as UpdatePasteInput, paste?._etag ?? "*");
-      } else if (selected.length) {
-        const flat: FlatCreateInput = {
-          title,
-          format: contentKind,
-          content: submittedContent,
-          visibility,
-          ...(contentKind === "text" ? { language: canonicalLanguage } : {}),
-          ...createExpiration(expiresAt),
-          ...(readLimit ? { read_limit: Number(readLimit) } : {}),
-          ...(canOrganize && folderId ? { folder_id: Number(folderId) } : {})
-        };
-        created = await createPasteWithAttachments(flat, selected, crypto.randomUUID());
-      } else {
-        created = await createPaste(body as CreatePasteInput, crypto.randomUUID());
-      }
+      const created =
+        uploadOnly && paste
+          ? paste
+          : await submitContent(
+              {
+                title,
+                content: submittedContent,
+                format: contentKind,
+                language: canonicalLanguage,
+                visibility,
+                expiresAt,
+                readLimit,
+                folderId,
+                canOrganize
+              },
+              selected,
+              paste,
+              originalExpiration,
+              key
+            );
+      if (!mounted) return;
       saveState = transitionSave(saveState, {
         type: "content-saved",
         paste: created,
@@ -420,14 +452,16 @@
       });
       if (pasteId && selected.length) {
         try {
-          await uploadAttachments(created.id, selected, created._etag ?? "*");
+          paste = created;
+          originalExpiration = expiresAt;
+          baseline = snapshot("");
+          await withEditRevision(created, (etag) => uploadAttachments(created.id, selected, etag));
+          if (!mounted) return;
           saveState = transitionSave(saveState, { type: "attachments-saved" });
         } catch (reason) {
           const message = reason instanceof Error ? reason.message : "upload failed";
           saveState = transitionSave(saveState, { type: "attachments-failed", message });
-          paste = created;
-          originalExpiration = expiresAt;
-          baseline = snapshot("");
+
           showNotice(
             `Paste changes were saved, but attachments were not uploaded: ${message}`,
             "error"
@@ -486,6 +520,8 @@
       </div>
     </div>
     <form
+      inert={submitting}
+      aria-busy={submitting}
       onsubmit={(event) => {
         event.preventDefault();
         void submit();

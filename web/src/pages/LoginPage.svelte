@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recoveryPath } from "../app/pasteDraft";
   import { showNotice } from "../app/notices";
   import { navigate } from "../navigation";
   import { signIn, authenticationState } from "../app/session";
@@ -15,7 +16,7 @@
         remember: data.has("remember")
       });
       if (!session) return;
-      await navigate("/pastes");
+      await navigate(recoveryPath(session.user?.id) ?? "/pastes");
     } catch (error) {
       showNotice(error instanceof Error ? error.message : "Login failed", "error");
     }
