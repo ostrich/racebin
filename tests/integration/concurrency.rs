@@ -112,6 +112,28 @@ pub(super) async fn concurrency_contract(repo: Database) {
         .unwrap()
         .is_none());
 
+    let ordinary = services
+        .create_paste(&admin, &paste_input("ordinary", "public"))
+        .await
+        .unwrap();
+    services
+        .read_paste(&read_client, &ordinary.id, Some("repeat"))
+        .await
+        .unwrap();
+    sqlx::query("UPDATE paste_read_receipts SET expires_at=1 WHERE paste_id=$1")
+        .bind(&ordinary.id)
+        .execute(repo.pool())
+        .await
+        .unwrap();
+    let next = services
+        .read_paste(&read_client, &ordinary.id, Some("repeat"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!next.replayed);
+    assert_eq!(next.paste.read_count, 2);
+    assert_eq!(services.list_folders(&admin).await.unwrap().total_count, 1);
+
     let invitation = accounts::create_invitation(&repo, 10, None).await.unwrap();
     let (left, right) = futures::join!(
         accounts::redeem_invitation(

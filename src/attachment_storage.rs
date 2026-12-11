@@ -16,6 +16,7 @@ struct LeaseState {
 #[derive(Clone, Default)]
 pub(crate) struct UploadLeaseRegistry {
     state: Arc<Mutex<LeaseState>>,
+    cleanup_finished: Arc<tokio::sync::Notify>,
 }
 
 impl UploadLeaseRegistry {
@@ -78,25 +79,39 @@ enum LeaseLocation {
 }
 
 impl UploadLease {
-    fn reserve(&mut self, destination: &Path) -> Result<(), String> {
+    async fn reserve(&mut self, destination: &Path) -> Result<(), String> {
+        loop {
+            let registry = self.registry.clone();
+            // Register before checking the claim so a concurrent release cannot be missed.
+            let released = registry.cleanup_finished.notified();
+            if self.try_reserve(destination)? {
+                return Ok(());
+            }
+            released.await;
+        }
+    }
+
+    fn try_reserve(&mut self, destination: &Path) -> Result<bool, String> {
         let LeaseLocation::Owned(source) = &self.location else {
             return Err("Upload already has a reserved destination".to_string());
         };
         let mut state = self.registry.lock();
-        if state.active.contains(destination)
-            || state
-                .cleanup
-                .iter()
-                .any(|claimed| destination == claimed || destination.starts_with(claimed))
+        if state.active.contains(destination) {
+            return Err("Attachment destination is already owned".into());
+        }
+        if state
+            .cleanup
+            .iter()
+            .any(|claimed| destination == claimed || destination.starts_with(claimed))
         {
-            return Err("Attachment destination is already owned".to_string());
+            return Ok(false);
         }
         state.active.insert(destination.to_path_buf());
         self.location = LeaseLocation::Transferring {
             source: source.clone(),
             destination: destination.to_path_buf(),
         };
-        Ok(())
+        Ok(true)
     }
 
     fn finish_transfer(&mut self) {
@@ -151,6 +166,7 @@ pub(crate) struct CleanupLease {
 impl Drop for CleanupLease {
     fn drop(&mut self) {
         self.registry.lock().cleanup.remove(&self.path);
+        self.registry.cleanup_finished.notify_waiters();
     }
 }
 
@@ -232,7 +248,7 @@ impl StagedUpload {
         let UploadState::Staged(lease) = &mut self.state else {
             return Err("Only a staged upload can be promoted".to_string());
         };
-        lease.reserve(&destination)?;
+        lease.reserve(&destination).await?;
         let parent = destination
             .parent()
             .ok_or_else(|| "Attachment destination has no parent".to_string())?;
@@ -304,8 +320,8 @@ pub(crate) fn attachment_path(
 mod tests {
     use super::*;
 
-    #[test]
-    fn active_and_reserved_paths_cannot_be_claimed_for_cleanup() {
+    #[actix_web::test]
+    async fn active_and_reserved_paths_cannot_be_claimed_for_cleanup() {
         let registry = UploadLeaseRegistry::default();
         let staging = PathBuf::from("attachments/.staging/upload-a");
         let destination = PathBuf::from("attachments/paste/storage-key");
@@ -315,7 +331,7 @@ mod tests {
         assert!(registry
             .claim_cleanup(Path::new("attachments/.staging"))
             .is_none());
-        upload.reserve(&destination).unwrap();
+        upload.reserve(&destination).await.unwrap();
         assert!(registry
             .claim_cleanup(Path::new("attachments/paste"))
             .is_none());
@@ -325,18 +341,32 @@ mod tests {
         assert!(registry.claim_cleanup(&destination).is_some());
     }
 
-    #[test]
-    fn cancelled_transfer_releases_only_its_reservation() {
+    #[actix_web::test]
+    async fn promotion_waits_for_reconciliation() {
+        let registry = UploadLeaseRegistry::default();
+        let mut upload = registry.register("staging/a".into()).unwrap();
+        let cleanup = registry.claim_cleanup(Path::new("paste")).unwrap();
+        let mut reservation = Box::pin(upload.reserve(Path::new("paste/file")));
+        assert!(futures::poll!(&mut reservation).is_pending());
+        drop(cleanup);
+        assert!(futures::poll!(&mut reservation).is_ready());
+    }
+
+    #[actix_web::test]
+    async fn cancelled_transfer_releases_only_its_reservation() {
         let registry = UploadLeaseRegistry::default();
         let staging = PathBuf::from("attachments/.staging/example");
         let destination = PathBuf::from("attachments/example/file");
         let mut lease = registry.register(staging.clone()).unwrap();
-        lease.reserve(&destination).unwrap();
-        assert!(lease.reserve(Path::new("attachments/other/file")).is_err());
+        lease.reserve(&destination).await.unwrap();
+        assert!(lease
+            .reserve(Path::new("attachments/other/file"))
+            .await
+            .is_err());
         lease.cancel_transfer();
         assert!(registry.claim_cleanup(&destination).is_some());
         assert!(registry.claim_cleanup(&staging).is_none());
-        lease.reserve(&destination).unwrap();
+        lease.reserve(&destination).await.unwrap();
         drop(lease);
         assert!(registry.claim_cleanup(&staging).is_some());
         assert!(registry.claim_cleanup(&destination).is_some());

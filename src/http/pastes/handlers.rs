@@ -232,93 +232,19 @@ pub(crate) async fn create_paste(
         Ok(value) => value,
         Err(message) => return error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_paste", message),
     };
-    let creation = match services
-        .create_paste_idempotent(
+    let (paste, replayed) = match services
+        .publish_paste(
             &principal,
             &input,
             idempotency_key.as_deref(),
             &fingerprint,
-            staged.len(),
+            &mut staged,
         )
         .await
     {
-        Ok(value) => value,
-        Err(value) => return domain_error(value),
+        Ok(result) => result,
+        Err(error) => return domain_error(error),
     };
-    use crate::pastes::{CreationOwnership, PasteCreation};
-    let replayed = creation.is_replay();
-    let (mut paste, ownership) = match creation {
-        PasteCreation::Complete(paste) | PasteCreation::Replayed(paste) => (paste, None),
-        PasteCreation::Pending { paste, ownership } => (paste, Some(ownership)),
-    };
-    // A completed replay may repair missing attachment metadata, but never owns
-    // rollback of the published paste (even if that repair conflicts or fails).
-    if replayed
-        && staged.iter().any(|file| {
-            !paste.attachments.iter().any(|attachment| {
-                attachment.filename == file.filename && attachment.size_bytes == file.size_bytes
-            })
-        })
-    {
-        if let Err(value) =
-            promote_created_files(&services, &principal, &mut paste, &mut staged).await
-        {
-            return error(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "invalid_attachment",
-                value,
-            );
-        }
-    }
-    if let Some(ownership) = ownership {
-        if let Err(message) =
-            promote_created_files(&services, &principal, &mut paste, &mut staged).await
-        {
-            match &ownership {
-                CreationOwnership::Idempotent { key, token } => {
-                    let _ = services
-                        .rollback_create_idempotency(&principal, key, token)
-                        .await;
-                }
-                CreationOwnership::Unkeyed => {
-                    let _ = services
-                        .rollback_pending_creation(&principal, &paste.id)
-                        .await;
-                }
-            }
-            return error(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "invalid_attachment",
-                message,
-            );
-        }
-        match ownership {
-            CreationOwnership::Idempotent { key, token } => {
-                match services
-                    .complete_create_idempotency(&principal, &key, &token)
-                    .await
-                {
-                    Ok(true) => {}
-                    Ok(false) => return internal("Paste creation operation ownership was lost"),
-                    Err(value) => return domain_error(value),
-                }
-                paste = match services.get_paste(&principal, &paste.id).await {
-                    Ok(Some(paste)) => paste,
-                    Ok(None) => return internal("Completed paste is unavailable"),
-                    Err(value) => return domain_error(value),
-                };
-            }
-            CreationOwnership::Unkeyed => {
-                paste = match services
-                    .complete_pending_creation(&principal, &paste.id)
-                    .await
-                {
-                    Ok(paste) => paste,
-                    Err(value) => return domain_error(value),
-                };
-            }
-        }
-    }
     let tag = contract::etag(&paste);
     let resource = match contract::resource(&req, &principal, paste, None) {
         Ok(resource) => resource,

@@ -82,7 +82,7 @@ impl PasteService {
             "modified" => "COALESCE(modified_at,created_at)",
             "title" => "lower(title)",
             "reads" => "read_count",
-            "expires" => "expires_at",
+            "expires" => "CASE WHEN expires_at IS NULL THEN 1 ELSE 0 END ASC, expires_at",
             "size" => total_size.as_str(),
             _ => "created_at",
         };
@@ -221,10 +221,6 @@ impl PasteService {
 
     pub(super) async fn find_paste(&self, id: &str) -> DomainResult<Option<Paste>> {
         self.find_paste_record(id, false).await
-    }
-
-    pub(crate) async fn find_pending_paste(&self, id: &str) -> DomainResult<Option<Paste>> {
-        self.find_paste_record(id, true).await
     }
 
     pub(super) async fn find_paste_record_for_attachments(
@@ -381,11 +377,14 @@ impl PasteService {
         let grant_expires_at = ReadCapabilityExpiry::fresh(now);
         if let Some(key_hash) = key_hash.as_deref() {
             sqlx::query(
-                "INSERT INTO paste_read_receipts(paste_id,key_hash,expires_at) VALUES($1,$2,$3)",
+                "INSERT INTO paste_read_receipts(paste_id,key_hash,expires_at) VALUES($1,$2,$3)
+                 ON CONFLICT(paste_id,key_hash) DO UPDATE SET expires_at=excluded.expires_at
+                 WHERE paste_read_receipts.expires_at <= $4",
             )
             .bind(&paste.id)
             .bind(key_hash)
             .bind(grant_expires_at.timestamp())
+            .bind(now)
             .execute(&mut *tx)
             .await
             .map_err(DomainError::internal)?;

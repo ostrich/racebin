@@ -1,6 +1,4 @@
-use self::request_parser::{
-    parse_multipart, parse_non_multipart, promote_created_files, request_fingerprint,
-};
+use self::request_parser::{parse_multipart, parse_non_multipart, request_fingerprint};
 use super::*;
 use crate::http::contract::{
     self, BodyInput, CreatePasteRequest, Pagination, PastePage, UpdatePasteRequest,

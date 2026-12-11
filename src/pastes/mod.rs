@@ -6,6 +6,7 @@ mod folders;
 mod lifecycle;
 mod model;
 mod operations;
+mod publication;
 mod rich_text;
 mod validation;
 

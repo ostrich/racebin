@@ -43,18 +43,21 @@ fn folder_name_key(name: &str) -> String {
 impl PasteService {
     pub async fn list_folders(&self, principal: &Principal) -> DomainResult<FolderOverview> {
         let owner = folder_principal(principal, "paste:list")?;
+        let now = unix_timestamp();
         let items = sqlx::query_as(
             "SELECT f.id,f.owner_id,f.name,f.created_at,
-                    (SELECT count(*) FROM pastes p WHERE p.folder_id=f.id AND p.creation_state='complete') AS paste_count
+                    (SELECT count(*) FROM pastes p WHERE p.folder_id=f.id AND p.creation_state='complete' AND p.consumed_at IS NULL AND (p.expires_at IS NULL OR p.expires_at>$2)) AS paste_count
              FROM folders f WHERE f.owner_id=$1 ORDER BY f.name_key,f.id",
         )
         .bind(owner)
+        .bind(now)
         .fetch_all(self.storage.pool());
         let counts = sqlx::query_as::<_, (i64, i64)>(
             "SELECT count(*),coalesce(sum(CASE WHEN folder_id IS NULL THEN 1 ELSE 0 END),0)
-             FROM pastes WHERE owner_id=$1 AND creation_state='complete'",
+             FROM pastes WHERE owner_id=$1 AND creation_state='complete' AND consumed_at IS NULL AND (expires_at IS NULL OR expires_at>$2)",
         )
         .bind(owner)
+        .bind(now)
         .fetch_one(self.storage.pool());
         let (items, (total_count, unfiled_count)) =
             futures::try_join!(items, counts).map_err(DomainError::internal)?;
@@ -221,11 +224,12 @@ impl PasteService {
     pub(super) async fn folder_by_id(&self, owner: i64, id: i64) -> DomainResult<Option<Folder>> {
         sqlx::query_as(
             "SELECT f.id,f.owner_id,f.name,f.created_at,
-                    (SELECT count(*) FROM pastes p WHERE p.folder_id=f.id AND p.creation_state='complete') AS paste_count
+                    (SELECT count(*) FROM pastes p WHERE p.folder_id=f.id AND p.creation_state='complete' AND p.consumed_at IS NULL AND (p.expires_at IS NULL OR p.expires_at>$3)) AS paste_count
              FROM folders f WHERE f.id=$1 AND f.owner_id=$2",
         )
         .bind(id)
         .bind(owner)
+        .bind(unix_timestamp())
         .fetch_optional(self.storage.pool())
         .await
         .map_err(DomainError::internal)

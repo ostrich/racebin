@@ -911,47 +911,29 @@ mod tests {
         let recovery_created: Value = test::read_body_json(recovery_created).await;
         assert!(recovery_created["modified_at"].is_null());
         let recovery_id = recovery_created["id"].as_str().unwrap();
-        sqlx::query("DELETE FROM attachments WHERE paste_id=$1")
-            .bind(recovery_id)
-            .execute(repository.pool())
+        let file_id = recovery_created["attachments"][0]["id"].as_i64().unwrap();
+        let revision = services
+            .delete_attachment(&principal, recovery_id, file_id, None)
             .await
+            .unwrap()
             .unwrap();
-        let recovery_directory = data_dir.join("attachments").join(recovery_id);
-        std::fs::write(recovery_directory.join("orphaned-crash-file"), b"orphan").unwrap();
-        let recovered = test::call_service(&app, create_recovery()).await;
-        assert_eq!(recovered.status(), StatusCode::CREATED);
+        let replay = test::call_service(&app, create_recovery()).await;
+        assert_eq!(replay.status(), StatusCode::CREATED);
         assert_eq!(
-            recovered.headers().get("Idempotency-Replayed").unwrap(),
+            replay.headers().get("Idempotency-Replayed").unwrap(),
             "true"
         );
-        let recovered: Value = test::read_body_json(recovered).await;
-        assert_eq!(recovered["attachments"].as_array().unwrap().len(), 1);
-        // A concurrent upload may have promoted an unreferenced file moments ago. The
-        // scheduled reconciler removes this crash debris only after the cleanup grace.
-        assert!(recovery_directory.join("orphaned-crash-file").exists());
-
-        // A completed operation may attempt repair, but never regains ownership
-        // of the published paste. A conflicting replacement must leave it alive.
-        sqlx::query("UPDATE attachments SET size_bytes=size_bytes+1 WHERE paste_id=$1")
-            .bind(recovery_id)
-            .execute(repository.pool())
-            .await
-            .unwrap();
-        let conflicting_repair = test::call_service(&app, create_recovery()).await;
+        let result: Value = test::read_body_json(replay).await;
+        assert_eq!(result["attachments"], json!([]));
         assert_eq!(
-            conflicting_repair.status(),
-            StatusCode::UNPROCESSABLE_ENTITY
+            services
+                .get_paste(&principal, recovery_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .revision,
+            revision
         );
-        let survivors: (i64, i64, i64) = sqlx::query_as(
-            "SELECT (SELECT count(*) FROM pastes WHERE id=$1),
-                    (SELECT count(*) FROM attachments WHERE paste_id=$1),
-                    (SELECT count(*) FROM idempotency_records WHERE paste_id=$1 AND state='completed')",
-        )
-        .bind(recovery_id)
-        .fetch_one(repository.pool())
-        .await
-        .unwrap();
-        assert_eq!(survivors, (1, 1, 1));
 
         let write_allowed = test::call_service(
             &app,
