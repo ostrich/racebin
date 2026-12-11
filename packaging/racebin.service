@@ -4,8 +4,8 @@ Documentation=https://github.com/ostrich/racebin
 After=network.target
 
 [Service]
-User=http
-Group=http
+User=racebin
+Group=racebin
 StateDirectory=racebin
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/racebin

@@ -52,8 +52,17 @@ makepkg -si
 ```
 
 The package installs `/usr/bin/racebin`, `/usr/lib/systemd/system/racebin.service`,
-and `/etc/racebin.conf`. Its service uses Arch's `http` account. Review the
-configuration before enabling it.
+and `/etc/racebin.conf`. The package provisions a dedicated `racebin` system
+account via sysusers. Review the configuration before enabling the service.
+
+When upgrading from the shared `http` account, stop Racebin and back up the
+database and attachments first. Check that any existing `racebin` account is
+dedicated to this service. On startup systemd manages ownership of the default
+`/var/lib/racebin` state directory. For custom paths, grant the new service
+account access to the SQLite directory, attachments and any other required
+files before restarting. Update local backup jobs, database peer authentication
+and account-management commands that assumed the old user. If using the CLI
+example below, change the config group to `racebin` and mode to `0640`.
 
 ### Generic Linux installation
 
@@ -186,7 +195,7 @@ sudo -u racebin sh -c \
   'set -a; . /etc/racebin.conf; set +a; exec /usr/local/bin/racebin account create admin --admin'
 ```
 
-For the Arch package, use `http` and `/usr/bin/racebin` instead. The command
+For the Arch package, use `/usr/bin/racebin` instead. The command
 prompts without echo for a password of at least 12 characters. Other account
 and recovery commands are documented in the [account guide](accounts.md).
 

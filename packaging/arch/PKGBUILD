@@ -41,6 +41,7 @@ package() {
         "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_RUST_LICENSES.md"
     install -Dm0644 THIRD_PARTY_FRONTEND_LICENSES.md \
         "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_FRONTEND_LICENSES.md"
+    install -Dm0644 packaging/racebin.sysusers "$pkgdir/usr/lib/sysusers.d/racebin.conf"
     install -Dm0644 packaging/racebin.service \
         "$pkgdir/usr/lib/systemd/system/racebin.service"
     install -Dm0644 packaging/racebin.conf.example "$pkgdir/etc/racebin.conf"

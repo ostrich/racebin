@@ -159,6 +159,8 @@ mod tests {
     #[test]
     fn packaged_service_enforces_private_process_and_state_modes() {
         let unit = include_str!("../packaging/racebin.service");
+        assert!(unit.contains("User=racebin\nGroup=racebin"));
+        assert!(include_str!("../packaging/racebin.sysusers").starts_with("u racebin "));
         assert!(unit.contains("UMask=0077"));
         assert!(unit.contains("StateDirectoryMode=0700"));
     }
