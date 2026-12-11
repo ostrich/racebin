@@ -65,7 +65,7 @@ impl PasteService {
     ) -> DomainResult<Vec<Attachment>> {
         let _write_guard = self.storage.lock_writes().await;
         let paste = self
-            .find_paste_record_for_attachments(id, include_pending)
+            .find_paste_record(id, include_pending)
             .await?
             .ok_or_else(|| DomainError::not_found("Paste not found"))?;
         authorize_owner(principal, &paste, "paste:write")?;

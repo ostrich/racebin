@@ -8,6 +8,7 @@ use crate::crypto::sha256_hex as hash_token;
 use crate::time::unix_timestamp;
 use sqlx::{Any, Executor};
 use uuid::Uuid;
+
 impl PasteService {
     pub async fn get_paste(&self, principal: &Principal, id: &str) -> DomainResult<Option<Paste>> {
         Ok(self
@@ -27,14 +28,6 @@ impl PasteService {
 
     pub(super) async fn find_paste(&self, id: &str) -> DomainResult<Option<Paste>> {
         self.find_paste_record(id, false).await
-    }
-
-    pub(super) async fn find_paste_record_for_attachments(
-        &self,
-        id: &str,
-        include_pending: bool,
-    ) -> DomainResult<Option<Paste>> {
-        self.find_paste_record(id, include_pending).await
     }
 
     pub(super) async fn find_paste_record(
@@ -76,7 +69,7 @@ impl PasteService {
             .map(|key| {
                 principal
                     .read_receipt_subject()
-                    .map(|subject| hash_token(&format!("read-receipt\0{subject}\0{key}")))
+                    .map(|subject| hash_token(format!("read-receipt\0{subject}\0{key}")))
                     .ok_or_else(|| {
                         DomainError::validation_code(
                             "invalid_idempotency_key",
