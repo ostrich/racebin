@@ -150,5 +150,10 @@ describe("API wire mapping", () => {
     expect(ended).not.toHaveBeenCalled();
     await expect(transport("/pastes", { method: "GET" })).rejects.toThrow();
     expect(ended).toHaveBeenCalledOnce();
+    fetchMock.mockResolvedValueOnce(response("urn:racebin:problem:invalid_session"));
+    const obsolete = transport("/pastes");
+    appState.update((state) => ({ ...state, session: { ...state.session } }));
+    await expect(obsolete).rejects.toThrow();
+    expect(ended).toHaveBeenCalledOnce();
   });
 });

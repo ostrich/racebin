@@ -74,7 +74,8 @@ export async function transport<T>(
       problem?.type,
       response.headers.get("Retry-After") ?? undefined
     );
-    if (currentState().session.user && isSessionInvalidError(error)) sessionInvalidHandler?.();
+    if (session.user && currentState().session === session && isSessionInvalidError(error))
+      sessionInvalidHandler?.();
     throw error;
   }
   if (options.invalidateQueries ?? method !== "GET") clearQueryCache();

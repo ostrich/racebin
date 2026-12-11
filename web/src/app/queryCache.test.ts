@@ -9,6 +9,23 @@ describe("query cache", () => {
     expect(cachedQuery("/items")).toEqual({ count: 3 });
   });
 
+  it("bounds settled entries without dropping pending requests", async () => {
+    let finish!: () => void;
+    const pending = loadQuery(
+      "pending",
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        })
+    );
+    for (let i = 0; i < 100; i++) await loadQuery(String(i), async () => i);
+    expect(cachedQuery("0")).toBeUndefined();
+    expect(cachedQuery("99")).toBe(99);
+    expect(loadQuery("pending", async () => {})).toBe(pending);
+    finish();
+    await pending;
+  });
+
   it("deduplicates requests for the same key", async () => {
     const loader = vi.fn(async () => ({ count: 1 }));
     const [first, second] = await Promise.all([

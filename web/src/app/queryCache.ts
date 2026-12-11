@@ -10,6 +10,17 @@ function cachedValue(entry?: QueryEntry): CachedValue | undefined {
 const entries = new Map<string, QueryEntry>();
 const DEFAULT_FRESHNESS_MS = 30_000;
 let generation = 0;
+const MAX_ENTRIES = 64;
+
+function settle(key: string, value: CachedValue) {
+  entries.delete(key);
+  entries.set(key, { phase: "ready", value });
+  if (entries.size <= MAX_ENTRIES) return;
+  for (const [candidate, entry] of entries) {
+    if (entries.size <= MAX_ENTRIES) break;
+    if (entry.phase === "ready" && candidate !== key) entries.delete(candidate);
+  }
+}
 
 export function cachedQuery<T>(key: string): T | undefined {
   return cachedValue(entries.get(key))?.data as T | undefined;
@@ -30,15 +41,14 @@ export function loadQuery<T>(
   const requestGeneration = generation;
   const request = loader()
     .then((data) => {
-      if (generation === requestGeneration)
-        entries.set(key, { phase: "ready", value: { data, updatedAt: Date.now() } });
+      if (generation === requestGeneration) settle(key, { data, updatedAt: Date.now() });
       return data;
     })
     .catch((error) => {
       const current = entries.get(key);
       if (current?.phase === "loading" && current.request === request) {
         if (!current.previous) entries.delete(key);
-        else entries.set(key, { phase: "ready", value: current.previous });
+        else settle(key, current.previous);
       }
       throw error;
     });

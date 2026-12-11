@@ -31,7 +31,7 @@
   });
 
   async function save(): Promise<void> {
-    if (!settings) return;
+    if (!settings || saving) return;
     saving = true;
     try {
       settings = await replaceInstanceSettings(settings);
@@ -77,6 +77,8 @@
         <section class="empty"><p>{error}</p></section>
       {:else if settings}
         <form
+          inert={saving}
+          aria-busy={saving}
           class="stack"
           onsubmit={(event) => {
             event.preventDefault();
