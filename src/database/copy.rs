@@ -1,4 +1,5 @@
 use super::{Database, DatabaseKind};
+use futures::TryStreamExt;
 use sqlx::Row;
 use std::path::Path;
 
@@ -78,14 +79,11 @@ pub async fn copy_database(
             .fetch_all(&mut *source_tx)
             .await
             .map_err(|error| error.to_string())?;
-    let pastes = sqlx::query(
-        "SELECT id,owner_id,folder_id,title,content,content_kind,language,visibility,
-                created_at,updated_at,modified_at,revision,consumed_at,expires_at,last_read_at,read_count,read_limit
-         FROM pastes WHERE creation_state='complete'",
-    )
-    .fetch_all(&mut *source_tx)
-    .await
-    .map_err(|e| e.to_string())?;
+    let paste_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM pastes WHERE creation_state='complete'")
+            .fetch_one(&mut *source_tx)
+            .await
+            .map_err(|e| e.to_string())?;
     let attachments = sqlx::query(
         "SELECT a.id,a.paste_id,a.sort_order,a.filename,a.storage_key,a.size_bytes
          FROM attachments a JOIN pastes p ON p.id=a.paste_id
@@ -102,14 +100,6 @@ pub async fn copy_database(
     for row in &attachments {
         let paste_id: String = row.try_get("paste_id").map_err(|e| e.to_string())?;
         let storage_key: String = row.try_get("storage_key").map_err(|e| e.to_string())?;
-        if !pastes
-            .iter()
-            .any(|paste| paste.try_get::<String, _>("id").ok().as_ref() == Some(&paste_id))
-        {
-            return Err(format!(
-                "attachment {storage_key:?} references missing paste {paste_id}"
-            ));
-        }
         if !data_dir
             .join("attachments")
             .join(&paste_id)
@@ -130,7 +120,7 @@ pub async fn copy_database(
         invitations.len(),
         api_keys.len(),
         api_key_scopes.len(),
-        pastes.len(),
+        paste_count as usize,
         attachments.len(),
         settings.len(),
         audit_events.len(),
@@ -317,7 +307,15 @@ pub async fn copy_database(
             .await
             .map_err(|error| error.to_string())?;
     }
-    for row in pastes {
+    // Stream the largest records from the same source snapshot used for the counts
+    // and attachment join, without buffering every paste body during migration.
+    let mut pastes = sqlx::query(
+        "SELECT id,owner_id,folder_id,title,content,content_kind,language,visibility,
+                created_at,updated_at,modified_at,revision,consumed_at,expires_at,last_read_at,read_count,read_limit
+         FROM pastes WHERE creation_state='complete'",
+    )
+    .fetch(&mut *source_tx);
+    while let Some(row) = pastes.try_next().await.map_err(|e| e.to_string())? {
         sqlx::query(
             "INSERT INTO pastes(id,owner_id,folder_id,title,content,content_kind,language,visibility,
                                created_at,updated_at,modified_at,revision,consumed_at,expires_at,last_read_at,read_count,read_limit)
@@ -386,6 +384,7 @@ pub async fn copy_database(
         .await
         .map_err(|e| e.to_string())?;
     }
+    drop(pastes);
     for row in attachments {
         sqlx::query(
             "INSERT INTO attachments(id,paste_id,sort_order,filename,storage_key,size_bytes)
