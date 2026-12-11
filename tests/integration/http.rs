@@ -8,15 +8,14 @@ mod tests {
     use racebin::pastes::{PasteInput, PasteService, Principal};
     use serde_json::{json, Value};
     use std::io::Read;
-    #[actix_web::test]
-    async fn http_auth_authorization_visibility_and_attachment_lifecycle() {
-        let data_dir = std::env::temp_dir().join(format!("racebin-http-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&data_dir).unwrap();
+    async fn fixture() -> (tempfile::TempDir, Database, PasteService, Principal) {
+        let directory = tempfile::tempdir().unwrap();
+        let data_dir = directory.path();
         let url = format!(
             "sqlite://{}?mode=rwc",
             data_dir.join("database.sqlite").display()
         );
-        let repository = Database::open(&url, &data_dir).await.unwrap();
+        let repository = Database::open(&url, data_dir).await.unwrap();
         repository.migrate().await.unwrap();
         racebin::instance::settings::initialize(&repository, &racebin::args::ARGS)
             .await
@@ -53,6 +52,305 @@ mod tests {
             reauthenticated_at: None,
         });
         let services = PasteService::new(repository.clone());
+
+        (directory, repository, services, principal)
+    }
+    #[actix_web::test]
+    async fn creation_formats_and_retries() {
+        let (_directory, repository, services, principal) = fixture().await;
+        let app = test::init_service(
+            App::new()
+                .app_data(web::Data::new(services.clone()))
+                .configure(configure),
+        )
+        .await;
+
+        let (_, write_token) =
+            api_keys::create(&repository, Some(1), "write", &["paste:write".to_string()])
+                .await
+                .unwrap();
+        let raw_created = test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/pastes?title=Raw%20upload&visibility=unlisted&language=js")
+                .insert_header(("Authorization", format!("Bearer {write_token}")))
+                .insert_header(("Content-Type", "text/plain"))
+                .insert_header(("Accept", "text/plain"))
+                .insert_header(("Idempotency-Key", "raw-upload-contract"))
+                .set_payload("const answer = 42;")
+                .to_request(),
+        )
+        .await;
+        assert_eq!(raw_created.status(), StatusCode::CREATED);
+        assert!(raw_created.headers().contains_key("Location"));
+        assert!(raw_created.headers().contains_key("ETag"));
+        let raw_url = String::from_utf8(test::read_body(raw_created).await.to_vec()).unwrap();
+        assert!(raw_url.starts_with("/pastes/"));
+
+        for (content_type, body) in [
+            (
+                "application/json",
+                r#"{"body":{"format":"text","content":"body"}}"#,
+            ),
+            ("application/x-www-form-urlencoded", "content=body"),
+            ("multipart/form-data; boundary=empty", "--empty--\r\n"),
+        ] {
+            let rejected_query = test::call_service(
+                &app,
+                test::TestRequest::post()
+                    .uri("/api/v1/pastes?title=query-title")
+                    .insert_header(("Authorization", format!("Bearer {write_token}")))
+                    .insert_header(("Content-Type", content_type))
+                    .set_payload(body)
+                    .to_request(),
+            )
+            .await;
+            assert_eq!(rejected_query.status(), StatusCode::BAD_REQUEST);
+        }
+
+        let ambiguous_raw = test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/pastes?content=query-content")
+                .insert_header(("Authorization", format!("Bearer {write_token}")))
+                .insert_header(("Content-Type", "text/plain"))
+                .set_payload("body content")
+                .to_request(),
+        )
+        .await;
+        assert_eq!(ambiguous_raw.status(), StatusCode::BAD_REQUEST);
+
+        let markdown = test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/pastes")
+                .insert_header(("Authorization", format!("Bearer {write_token}")))
+                .insert_header(("Content-Type", "text/markdown"))
+                .set_payload("# Heading")
+                .to_request(),
+        )
+        .await;
+        assert_eq!(markdown.status(), StatusCode::CREATED);
+        let markdown: Value = test::read_body_json(markdown).await;
+        assert_eq!(markdown["body"]["format"], "markdown");
+        assert!(markdown["body"]["rendered_html"]
+            .as_str()
+            .unwrap()
+            .contains("<h1>Heading</h1>"));
+
+        let contradictory_html = test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/pastes?language=javascript")
+                .insert_header(("Authorization", format!("Bearer {write_token}")))
+                .insert_header(("Content-Type", "text/html"))
+                .set_payload("<p>HTML</p>")
+                .to_request(),
+        )
+        .await;
+        assert_eq!(
+            contradictory_html.status(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        let imported_html = test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/pastes")
+                .insert_header(("Authorization", format!("Bearer {write_token}")))
+                .insert_header(("Content-Type", "text/html"))
+                .set_payload("<h2>Imported</h2><p><strong> safely</strong></p>")
+                .to_request(),
+        )
+        .await;
+        assert_eq!(imported_html.status(), StatusCode::CREATED);
+        let imported_html: Value = test::read_body_json(imported_html).await;
+        assert_eq!(imported_html["body"]["format"], "markdown");
+        assert!(imported_html["body"]["content"]
+            .as_str()
+            .unwrap()
+            .contains("## Imported"));
+
+        for (body, expected_status) in [
+            (json!({ "title": null }), StatusCode::BAD_REQUEST),
+            (
+                json!({
+                    "expires_at": "2030-01-01T00:00:00Z",
+                    "expires_in": 60
+                }),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+        ] {
+            let invalid_create = test::call_service(
+                &app,
+                test::TestRequest::post()
+                    .uri("/api/v1/pastes")
+                    .insert_header(("Authorization", format!("Bearer {write_token}")))
+                    .set_json(body)
+                    .to_request(),
+            )
+            .await;
+            assert_eq!(invalid_create.status(), expected_status);
+        }
+
+        sqlx::query("UPDATE instance_settings SET attachments_enabled=0 WHERE id=1")
+            .execute(repository.pool())
+            .await
+            .unwrap();
+        let text_boundary = "racebin-text-multipart";
+        let text_multipart = format!(
+            "--{text_boundary}\r\nContent-Disposition: form-data; name=\"content\"\r\n\r\ntext-only multipart\r\n--{text_boundary}--\r\n"
+        );
+        let text_only = test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/pastes")
+                .insert_header(("Authorization", format!("Bearer {write_token}")))
+                .insert_header((
+                    "Content-Type",
+                    format!("multipart/form-data; boundary={text_boundary}"),
+                ))
+                .set_payload(text_multipart)
+                .to_request(),
+        )
+        .await;
+        assert_eq!(text_only.status(), StatusCode::CREATED);
+        let text_only: Value = test::read_body_json(text_only).await;
+        assert_eq!(text_only["body"]["content"], "text-only multipart");
+
+        let file_boundary = "racebin-disabled-file-multipart";
+        let disabled_file = test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/pastes")
+                .insert_header(("Authorization", format!("Bearer {write_token}")))
+                .insert_header((
+                    "Content-Type",
+                    format!("multipart/form-data; boundary={file_boundary}"),
+                ))
+                .set_payload(format!(
+                    "--{file_boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"blocked.txt\"\r\nContent-Type: text/plain\r\n\r\nblocked\r\n--{file_boundary}--\r\n"
+                ))
+                .to_request(),
+        )
+        .await;
+        assert_eq!(disabled_file.status(), StatusCode::FORBIDDEN);
+        sqlx::query("UPDATE instance_settings SET attachments_enabled=1 WHERE id=1")
+            .execute(repository.pool())
+            .await
+            .unwrap();
+
+        let empty_boundary = "racebin-empty-multipart";
+        let empty_multipart = test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/pastes")
+                .insert_header(("Authorization", format!("Bearer {write_token}")))
+                .insert_header((
+                    "Content-Type",
+                    format!("multipart/form-data; boundary={empty_boundary}"),
+                ))
+                .set_payload(format!("--{empty_boundary}--\r\n"))
+                .to_request(),
+        )
+        .await;
+        assert_eq!(empty_multipart.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        let raw_replay = test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/pastes?title=Raw%20upload&visibility=unlisted&language=js")
+                .insert_header(("Authorization", format!("Bearer {write_token}")))
+                .insert_header(("Content-Type", "text/plain"))
+                .insert_header(("Accept", "text/plain"))
+                .insert_header(("Idempotency-Key", "raw-upload-contract"))
+                .set_payload("const answer = 42;")
+                .to_request(),
+        )
+        .await;
+        assert_eq!(raw_replay.status(), StatusCode::CREATED);
+        assert_eq!(
+            raw_replay.headers().get("Idempotency-Replayed").unwrap(),
+            "true"
+        );
+        assert_eq!(
+            String::from_utf8(test::read_body(raw_replay).await.to_vec()).unwrap(),
+            raw_url
+        );
+        let idempotency_conflict = test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/pastes?title=Different")
+                .insert_header(("Authorization", format!("Bearer {write_token}")))
+                .insert_header(("Content-Type", "text/plain"))
+                .insert_header(("Idempotency-Key", "raw-upload-contract"))
+                .set_payload("different content")
+                .to_request(),
+        )
+        .await;
+        assert_eq!(idempotency_conflict.status(), StatusCode::CONFLICT);
+
+        let recovery_boundary = "racebin-recovery-boundary";
+        let recovery_body = format!(
+            "--{recovery_boundary}\r\nContent-Disposition: form-data; name=\"content\"\r\n\r\nrecovery body\r\n--{recovery_boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"recovery.txt\"\r\nContent-Type: text/plain\r\n\r\nrecovery file\r\n--{recovery_boundary}--\r\n"
+        );
+        let create_recovery = || {
+            test::TestRequest::post()
+                .uri("/api/v1/pastes")
+                .insert_header(("Authorization", format!("Bearer {write_token}")))
+                .insert_header(("Idempotency-Key", "multipart-recovery-contract"))
+                .insert_header((
+                    "Content-Type",
+                    format!("multipart/form-data; boundary={recovery_boundary}"),
+                ))
+                .set_payload(recovery_body.clone())
+                .to_request()
+        };
+        let recovery_created = test::call_service(&app, create_recovery()).await;
+        if recovery_created.status() != StatusCode::CREATED {
+            let status = recovery_created.status();
+            let body = test::read_body(recovery_created).await;
+            let latest: Option<(String, Option<i64>)> = sqlx::query_as(
+                "SELECT id,owner_id FROM pastes ORDER BY created_at DESC,id DESC LIMIT 1",
+            )
+            .fetch_optional(repository.pool())
+            .await
+            .unwrap();
+            panic!(
+                "multipart recovery create returned {status}: {}; latest={latest:?}",
+                String::from_utf8_lossy(&body)
+            );
+        }
+        let recovery_created: Value = test::read_body_json(recovery_created).await;
+        assert!(recovery_created["modified_at"].is_null());
+        let recovery_id = recovery_created["id"].as_str().unwrap();
+        let file_id = recovery_created["attachments"][0]["id"].as_i64().unwrap();
+        let revision = services
+            .delete_attachment(&principal, recovery_id, file_id, None)
+            .await
+            .unwrap()
+            .unwrap();
+        let replay = test::call_service(&app, create_recovery()).await;
+        assert_eq!(replay.status(), StatusCode::CREATED);
+        assert_eq!(
+            replay.headers().get("Idempotency-Replayed").unwrap(),
+            "true"
+        );
+        let result: Value = test::read_body_json(replay).await;
+        assert_eq!(result["attachments"], json!([]));
+        assert_eq!(
+            services
+                .get_paste(&principal, recovery_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .revision,
+            revision
+        );
+    }
+    #[actix_web::test]
+    async fn http_auth_authorization_visibility_and_attachment_lifecycle() {
+        let (directory, repository, services, principal) = fixture().await;
+        let data_dir = directory.path();
         let input = |title: &str, visibility: &str| PasteInput {
             title: Some(title.to_string()),
             content: Some(format!("{title} content")),
@@ -657,284 +955,6 @@ mod tests {
             api_keys::create(&repository, Some(1), "write", &["paste:write".to_string()])
                 .await
                 .unwrap();
-        let raw_created = test::call_service(
-            &app,
-            test::TestRequest::post()
-                .uri("/api/v1/pastes?title=Raw%20upload&visibility=unlisted&language=js")
-                .insert_header(("Authorization", format!("Bearer {write_token}")))
-                .insert_header(("Content-Type", "text/plain"))
-                .insert_header(("Accept", "text/plain"))
-                .insert_header(("Idempotency-Key", "raw-upload-contract"))
-                .set_payload("const answer = 42;")
-                .to_request(),
-        )
-        .await;
-        assert_eq!(raw_created.status(), StatusCode::CREATED);
-        assert!(raw_created.headers().contains_key("Location"));
-        assert!(raw_created.headers().contains_key("ETag"));
-        let raw_url = String::from_utf8(test::read_body(raw_created).await.to_vec()).unwrap();
-        assert!(raw_url.starts_with("/pastes/"));
-
-        for (content_type, body) in [
-            (
-                "application/json",
-                r#"{"body":{"format":"text","content":"body"}}"#,
-            ),
-            ("application/x-www-form-urlencoded", "content=body"),
-            ("multipart/form-data; boundary=empty", "--empty--\r\n"),
-        ] {
-            let rejected_query = test::call_service(
-                &app,
-                test::TestRequest::post()
-                    .uri("/api/v1/pastes?title=query-title")
-                    .insert_header(("Authorization", format!("Bearer {write_token}")))
-                    .insert_header(("Content-Type", content_type))
-                    .set_payload(body)
-                    .to_request(),
-            )
-            .await;
-            assert_eq!(rejected_query.status(), StatusCode::BAD_REQUEST);
-        }
-
-        let ambiguous_raw = test::call_service(
-            &app,
-            test::TestRequest::post()
-                .uri("/api/v1/pastes?content=query-content")
-                .insert_header(("Authorization", format!("Bearer {write_token}")))
-                .insert_header(("Content-Type", "text/plain"))
-                .set_payload("body content")
-                .to_request(),
-        )
-        .await;
-        assert_eq!(ambiguous_raw.status(), StatusCode::BAD_REQUEST);
-
-        let markdown = test::call_service(
-            &app,
-            test::TestRequest::post()
-                .uri("/api/v1/pastes")
-                .insert_header(("Authorization", format!("Bearer {write_token}")))
-                .insert_header(("Content-Type", "text/markdown"))
-                .set_payload("# Heading")
-                .to_request(),
-        )
-        .await;
-        assert_eq!(markdown.status(), StatusCode::CREATED);
-        let markdown: Value = test::read_body_json(markdown).await;
-        assert_eq!(markdown["body"]["format"], "markdown");
-        assert!(markdown["body"]["rendered_html"]
-            .as_str()
-            .unwrap()
-            .contains("<h1>Heading</h1>"));
-
-        let contradictory_html = test::call_service(
-            &app,
-            test::TestRequest::post()
-                .uri("/api/v1/pastes?language=javascript")
-                .insert_header(("Authorization", format!("Bearer {write_token}")))
-                .insert_header(("Content-Type", "text/html"))
-                .set_payload("<p>HTML</p>")
-                .to_request(),
-        )
-        .await;
-        assert_eq!(
-            contradictory_html.status(),
-            StatusCode::UNPROCESSABLE_ENTITY
-        );
-        let imported_html = test::call_service(
-            &app,
-            test::TestRequest::post()
-                .uri("/api/v1/pastes")
-                .insert_header(("Authorization", format!("Bearer {write_token}")))
-                .insert_header(("Content-Type", "text/html"))
-                .set_payload("<h2>Imported</h2><p><strong> safely</strong></p>")
-                .to_request(),
-        )
-        .await;
-        assert_eq!(imported_html.status(), StatusCode::CREATED);
-        let imported_html: Value = test::read_body_json(imported_html).await;
-        assert_eq!(imported_html["body"]["format"], "markdown");
-        assert!(imported_html["body"]["content"]
-            .as_str()
-            .unwrap()
-            .contains("## Imported"));
-
-        for (body, expected_status) in [
-            (json!({ "title": null }), StatusCode::BAD_REQUEST),
-            (
-                json!({
-                    "expires_at": "2030-01-01T00:00:00Z",
-                    "expires_in": 60
-                }),
-                StatusCode::UNPROCESSABLE_ENTITY,
-            ),
-        ] {
-            let invalid_create = test::call_service(
-                &app,
-                test::TestRequest::post()
-                    .uri("/api/v1/pastes")
-                    .insert_header(("Authorization", format!("Bearer {write_token}")))
-                    .set_json(body)
-                    .to_request(),
-            )
-            .await;
-            assert_eq!(invalid_create.status(), expected_status);
-        }
-
-        sqlx::query("UPDATE instance_settings SET attachments_enabled=0 WHERE id=1")
-            .execute(repository.pool())
-            .await
-            .unwrap();
-        let text_boundary = "racebin-text-multipart";
-        let text_multipart = format!(
-            "--{text_boundary}\r\nContent-Disposition: form-data; name=\"content\"\r\n\r\ntext-only multipart\r\n--{text_boundary}--\r\n"
-        );
-        let text_only = test::call_service(
-            &app,
-            test::TestRequest::post()
-                .uri("/api/v1/pastes")
-                .insert_header(("Authorization", format!("Bearer {write_token}")))
-                .insert_header((
-                    "Content-Type",
-                    format!("multipart/form-data; boundary={text_boundary}"),
-                ))
-                .set_payload(text_multipart)
-                .to_request(),
-        )
-        .await;
-        assert_eq!(text_only.status(), StatusCode::CREATED);
-        let text_only: Value = test::read_body_json(text_only).await;
-        assert_eq!(text_only["body"]["content"], "text-only multipart");
-
-        let file_boundary = "racebin-disabled-file-multipart";
-        let disabled_file = test::call_service(
-            &app,
-            test::TestRequest::post()
-                .uri("/api/v1/pastes")
-                .insert_header(("Authorization", format!("Bearer {write_token}")))
-                .insert_header((
-                    "Content-Type",
-                    format!("multipart/form-data; boundary={file_boundary}"),
-                ))
-                .set_payload(format!(
-                    "--{file_boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"blocked.txt\"\r\nContent-Type: text/plain\r\n\r\nblocked\r\n--{file_boundary}--\r\n"
-                ))
-                .to_request(),
-        )
-        .await;
-        assert_eq!(disabled_file.status(), StatusCode::FORBIDDEN);
-        sqlx::query("UPDATE instance_settings SET attachments_enabled=1 WHERE id=1")
-            .execute(repository.pool())
-            .await
-            .unwrap();
-
-        let empty_boundary = "racebin-empty-multipart";
-        let empty_multipart = test::call_service(
-            &app,
-            test::TestRequest::post()
-                .uri("/api/v1/pastes")
-                .insert_header(("Authorization", format!("Bearer {write_token}")))
-                .insert_header((
-                    "Content-Type",
-                    format!("multipart/form-data; boundary={empty_boundary}"),
-                ))
-                .set_payload(format!("--{empty_boundary}--\r\n"))
-                .to_request(),
-        )
-        .await;
-        assert_eq!(empty_multipart.status(), StatusCode::UNPROCESSABLE_ENTITY);
-
-        let raw_replay = test::call_service(
-            &app,
-            test::TestRequest::post()
-                .uri("/api/v1/pastes?title=Raw%20upload&visibility=unlisted&language=js")
-                .insert_header(("Authorization", format!("Bearer {write_token}")))
-                .insert_header(("Content-Type", "text/plain"))
-                .insert_header(("Accept", "text/plain"))
-                .insert_header(("Idempotency-Key", "raw-upload-contract"))
-                .set_payload("const answer = 42;")
-                .to_request(),
-        )
-        .await;
-        assert_eq!(raw_replay.status(), StatusCode::CREATED);
-        assert_eq!(
-            raw_replay.headers().get("Idempotency-Replayed").unwrap(),
-            "true"
-        );
-        assert_eq!(
-            String::from_utf8(test::read_body(raw_replay).await.to_vec()).unwrap(),
-            raw_url
-        );
-        let idempotency_conflict = test::call_service(
-            &app,
-            test::TestRequest::post()
-                .uri("/api/v1/pastes?title=Different")
-                .insert_header(("Authorization", format!("Bearer {write_token}")))
-                .insert_header(("Content-Type", "text/plain"))
-                .insert_header(("Idempotency-Key", "raw-upload-contract"))
-                .set_payload("different content")
-                .to_request(),
-        )
-        .await;
-        assert_eq!(idempotency_conflict.status(), StatusCode::CONFLICT);
-
-        let recovery_boundary = "racebin-recovery-boundary";
-        let recovery_body = format!(
-            "--{recovery_boundary}\r\nContent-Disposition: form-data; name=\"content\"\r\n\r\nrecovery body\r\n--{recovery_boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"recovery.txt\"\r\nContent-Type: text/plain\r\n\r\nrecovery file\r\n--{recovery_boundary}--\r\n"
-        );
-        let create_recovery = || {
-            test::TestRequest::post()
-                .uri("/api/v1/pastes")
-                .insert_header(("Authorization", format!("Bearer {write_token}")))
-                .insert_header(("Idempotency-Key", "multipart-recovery-contract"))
-                .insert_header((
-                    "Content-Type",
-                    format!("multipart/form-data; boundary={recovery_boundary}"),
-                ))
-                .set_payload(recovery_body.clone())
-                .to_request()
-        };
-        let recovery_created = test::call_service(&app, create_recovery()).await;
-        if recovery_created.status() != StatusCode::CREATED {
-            let status = recovery_created.status();
-            let body = test::read_body(recovery_created).await;
-            let latest: Option<(String, Option<i64>)> = sqlx::query_as(
-                "SELECT id,owner_id FROM pastes ORDER BY created_at DESC,id DESC LIMIT 1",
-            )
-            .fetch_optional(repository.pool())
-            .await
-            .unwrap();
-            panic!(
-                "multipart recovery create returned {status}: {}; latest={latest:?}",
-                String::from_utf8_lossy(&body)
-            );
-        }
-        let recovery_created: Value = test::read_body_json(recovery_created).await;
-        assert!(recovery_created["modified_at"].is_null());
-        let recovery_id = recovery_created["id"].as_str().unwrap();
-        let file_id = recovery_created["attachments"][0]["id"].as_i64().unwrap();
-        let revision = services
-            .delete_attachment(&principal, recovery_id, file_id, None)
-            .await
-            .unwrap()
-            .unwrap();
-        let replay = test::call_service(&app, create_recovery()).await;
-        assert_eq!(replay.status(), StatusCode::CREATED);
-        assert_eq!(
-            replay.headers().get("Idempotency-Replayed").unwrap(),
-            "true"
-        );
-        let result: Value = test::read_body_json(replay).await;
-        assert_eq!(result["attachments"], json!([]));
-        assert_eq!(
-            services
-                .get_paste(&principal, recovery_id)
-                .await
-                .unwrap()
-                .unwrap()
-                .revision,
-            revision
-        );
-
         let write_allowed = test::call_service(
             &app,
             test::TestRequest::patch()
@@ -1409,6 +1429,5 @@ mod tests {
 
         drop(app);
         drop(repository);
-        let _ = std::fs::remove_dir_all(data_dir);
     }
 }

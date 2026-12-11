@@ -143,3 +143,124 @@ impl Principal {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::accounts::api_keys::ApiKey;
+    use crate::accounts::{SessionUser, User};
+    use crate::pastes::validation::can_read;
+    use crate::pastes::Permission;
+    use crate::pastes::{Attachment, Paste, Principal};
+
+    #[test]
+    fn owner_permissions_are_a_strict_session_only_superset() {
+        let session = |is_owner| {
+            Principal::Session(SessionUser {
+                user: User {
+                    id: 1,
+                    username: "operator".into(),
+                    role: "admin".into(),
+                    is_owner,
+                    enabled: true,
+                    password_change_required: false,
+                },
+                csrf_token: "csrf".into(),
+                reauthenticated_at: None,
+            })
+        };
+        assert!(session(false).allows(Permission::ManageUsers));
+        assert!(!session(false).allows(Permission::ConfigureInstance));
+        assert!(session(true).allows(Permission::ManageUsers));
+        assert!(session(true).allows(Permission::ConfigureInstance));
+        let key = Principal::ApiKey(ApiKey {
+            owner_username: None,
+            id: 1,
+            user_id: Some(1),
+            name: "admin".into(),
+            token_prefix: "key".into(),
+            scopes: vec!["user:manage".into(), "instance:configure".into()],
+            created_at: 0,
+            last_used_at: None,
+            enabled: true,
+        });
+        assert!(key.allows(Permission::ManageUsers));
+        assert!(!key.allows(Permission::ConfigureInstance));
+    }
+
+    fn owner_paste() -> Paste {
+        Paste {
+            id: "example".to_string(),
+            owner_id: Some(7),
+            owner_username: None,
+            folder_id: None,
+            title: String::new(),
+            content: "secret".to_string(),
+            content_kind: "text".to_string(),
+            language: "plaintext".to_string(),
+            visibility: "private".to_string(),
+            created_at: 0,
+            updated_at: 0,
+            modified_at: None,
+            revision: 1,
+            consumed_at: None,
+            expires_at: None,
+            last_read_at: None,
+            read_count: 0,
+            read_limit: None,
+            attachment_count: 0,
+            attachment_only_filename: None,
+            size_bytes: 0,
+            attachments: Vec::<Attachment>::new(),
+        }
+    }
+
+    fn key(scopes: &str) -> Principal {
+        Principal::ApiKey(ApiKey {
+            owner_username: None,
+            id: 1,
+            user_id: Some(7),
+            name: "test".to_string(),
+            token_prefix: "prefix".to_string(),
+            scopes: scopes.split(',').map(str::to_string).collect(),
+            created_at: 0,
+            last_used_at: None,
+            enabled: true,
+        })
+    }
+
+    #[test]
+    fn missing_owner_ids_do_not_confer_ownership() {
+        let mut paste = owner_paste();
+        paste.owner_id = None;
+        for scope in ["paste:read", "paste:write", "paste:delete"] {
+            let Principal::ApiKey(mut api_key) = key(scope) else {
+                unreachable!()
+            };
+            api_key.user_id = None;
+            let principal = Principal::ApiKey(api_key);
+            assert!(!principal.owns_paste(None));
+            assert!(!can_read(&principal, &paste));
+            assert!(!principal.can_bypass_read_limit(None));
+            assert!(crate::pastes::validation::authorize_owner(&principal, &paste, scope).is_err());
+        }
+        assert!(can_read(&key("paste:manage"), &paste));
+    }
+
+    #[test]
+    fn private_paste_reads_require_read_scope_for_api_keys() {
+        let paste = owner_paste();
+        assert!(!can_read(&key("paste:write"), &paste));
+        assert!(!can_read(&key("paste:delete"), &paste));
+        assert!(can_read(&key("paste:read"), &paste));
+        assert!(can_read(&key("paste:manage"), &paste));
+    }
+
+    #[test]
+    fn read_limit_bypass_requires_an_explicit_read_or_management_scope() {
+        assert!(!key("paste:write").can_bypass_read_limit(Some(7)));
+        assert!(!key("paste:delete").can_bypass_read_limit(Some(7)));
+        assert!(key("paste:read").can_bypass_read_limit(Some(7)));
+        assert!(key("paste:manage").can_bypass_read_limit(Some(7)));
+        assert!(!key("paste:read").can_bypass_read_limit(Some(8)));
+    }
+}

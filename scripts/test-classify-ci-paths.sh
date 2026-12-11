@@ -62,7 +62,7 @@ assert_profile 'documentation only' "$none" docs/architecture.md CONTRIBUTING.md
 assert_profile 'generated package metadata only' "$none" packaging/arch/PKGBUILD
 assert_profile 'packaged service definition' "$backend" packaging/racebin.service
 assert_profile 'database migration' "$backend" migrations/postgres/001_initial.sql
-assert_profile 'backend domain change' "$backend" src/pastes/operations.rs
+assert_profile 'backend domain change' "$backend" src/pastes/creation.rs
 assert_profile 'frontend component change' "$frontend" web/src/pages/PasteView.svelte
 assert_profile 'frontend API client change' "$api_client" web/src/api/pastes.ts
 assert_profile 'shared browser/server route manifest' "$route_manifest" web/src/navigation/routes.json
@@ -70,6 +70,6 @@ assert_profile 'HTTP contract change' "$contract" src/http/contract/pastes.rs
 assert_profile 'workflow change' "$full" .github/workflows/ci.yml
 assert_profile 'unknown area defaults to full coverage' "$full" tools/new-checker.rs
 assert_profile 'combined areas accumulate coverage' "$combined" \
-    src/pastes/operations.rs web/src/styles/paste-view.css openapi/openapi.json
+    src/pastes/creation.rs web/src/styles/paste-view.css openapi/openapi.json
 
 printf '%s\n' 'CI path classification tests passed.'

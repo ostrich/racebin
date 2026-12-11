@@ -1,5 +1,17 @@
 use super::{DomainError, DomainResult, Paste, PasteInput, PasteQuery, Principal};
 
+pub(super) fn normalized_content(content_kind: &str, content: &str) -> DomainResult<String> {
+    if content_kind == "markdown" {
+        super::render_markdown(content).map_err(|error| {
+            DomainError::unprocessable(
+                "invalid_paste",
+                format!("Markdown content is invalid: {error}"),
+            )
+        })?;
+    }
+    Ok(content.to_owned())
+}
+
 fn invalid_query(message: &'static str) -> DomainError {
     DomainError::validation_code("invalid_query", message)
 }
