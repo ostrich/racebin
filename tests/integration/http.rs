@@ -69,6 +69,30 @@ mod tests {
             api_keys::create(&repository, Some(1), "write", &["paste:write".to_string()])
                 .await
                 .unwrap();
+        sqlx::query("UPDATE instance_settings SET default_expiration_seconds=3600 WHERE id=1")
+            .execute(repository.pool())
+            .await
+            .unwrap();
+        for (media, body, permanent) in [
+            ("application/json",r#"{"body":{"format":"text","content":"default"}}"#, false),
+            ("application/json",r#"{"body":{"format":"text","content":"forever"},"expires_in":0}"#,true),
+            ("application/x-www-form-urlencoded","content=forever&expires_in=0",true),
+            ("multipart/form-data; boundary=parts",concat!(
+                "--parts\r\nContent-Disposition: form-data; name=\"content\"\r\n\r\nforever\r\n",
+                "--parts\r\nContent-Disposition: form-data; name=\"expires_in\"\r\n\r\n0\r\n--parts--\r\n"),true),
+        ] {
+            let response=test::call_service(&app,test::TestRequest::post()
+                .uri("/api/v1/pastes")
+                .insert_header(("Authorization",format!("Bearer {write_token}")))
+                .insert_header(("Content-Type",media)).set_payload(body).to_request()).await;
+            assert_eq!(response.status(),StatusCode::CREATED,"{media}");
+            let created:Value=test::read_body_json(response).await;
+            assert_eq!(created["expires_at"].is_null(),permanent,"{media}");
+        }
+        sqlx::query("UPDATE instance_settings SET default_expiration_seconds=NULL WHERE id=1")
+            .execute(repository.pool())
+            .await
+            .unwrap();
         let raw_created = test::call_service(
             &app,
             test::TestRequest::post()

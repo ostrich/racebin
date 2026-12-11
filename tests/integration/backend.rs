@@ -643,6 +643,29 @@ pub(super) async fn backend_contract(repo: Database) {
         .await
         .unwrap();
     }
+    sqlx::query("UPDATE pastes SET expires_at=$2 WHERE id=$1")
+        .bind(&middle_created.id)
+        .bind(racebin::time::unix_timestamp() + 3600)
+        .execute(repo.pool())
+        .await
+        .unwrap();
+    for direction in ["asc", "desc"] {
+        let by_expiry = services
+            .list_pastes(
+                &anonymous,
+                &PasteQuery {
+                    search: Some("sorting fixture".into()),
+                    sort: Some("expires".into()),
+                    direction: Some(direction.into()),
+                    ..PasteQuery::default()
+                },
+                false,
+            )
+            .await
+            .unwrap();
+        assert_eq!(by_expiry.items.len(), 3);
+        assert_eq!(by_expiry.items[0].id, middle_created.id);
+    }
     let sorted_by_creation = services
         .list_pastes(
             &anonymous,
