@@ -170,8 +170,9 @@ curl -X POST https://example.com/api/v1/pastes \
   -F 'file=@report.txt'
 ```
 
-`expires_at` is RFC 3339. `expires_in` is a positive number of seconds. They
-cannot be combined.
+`expires_at` is RFC 3339. `expires_in` is a lifetime in seconds. They
+cannot be combined. Zero explicitly disables expiration; omitting both applies
+the instance default.
 
 All timestamps returned by the public API use RFC 3339 strings, including
 paste, folder, invitation, API-key, and administrative-account timestamps.
@@ -205,8 +206,8 @@ valid for 15 minutes so the reader can retrieve related content after receiving
 the paste.
 
 An idempotently replayed consuming read returns the original logical result
-without incrementing the read count again. Reusing an idempotency key for a
-different paste or request returns a conflict.
+without incrementing the read count again. Read keys are scoped to the credential and paste;
+the same key on a different paste identifies a separate read.
 
 ## Raw content
 

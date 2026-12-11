@@ -37,7 +37,13 @@
   import type { Folder, FolderOverview, Paste } from "../types";
 
   type ContentKind = "text" | "markdown";
-  type ExpirationMode = "never" | "1h" | "12h" | "1d" | "1w" | "30d" | "1y" | "custom";
+  import {
+    type ExpirationMode,
+    initialExpiration,
+    localDateTime,
+    createExpiration
+  } from "../app/pasteExpiration";
+  let originalExpiration = "";
 
   let { pasteId }: { pasteId?: string } = $props();
   let paste = $state<Paste | null>(null);
@@ -153,14 +159,6 @@
     };
   }
 
-  function localDateTime(date: Date): string {
-    const part = (value: number) => String(value).padStart(2, "0");
-    return (
-      `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}` +
-      `T${part(date.getHours())}:${part(date.getMinutes())}`
-    );
-  }
-
   function changeExpirationMode(event: Event): void {
     const mode = (event.currentTarget as HTMLSelectElement).value as ExpirationMode;
     expirationMode = mode;
@@ -224,13 +222,9 @@
     language =
       normalizeLanguage(source?.language ?? $appState.config.default_language) ?? "plaintext";
     visibility = source?.visibility ?? $appState.config.default_visibility;
-    expirationMode =
-      source?.expires_at || $appState.config.default_expiration_seconds ? "custom" : "never";
-    expiresAt = source?.expires_at
-      ? localDateTime(new Date(source.expires_at * 1000))
-      : $appState.config.default_expiration_seconds
-        ? localDateTime(new Date(Date.now() + $appState.config.default_expiration_seconds * 1000))
-        : "";
+    originalExpiration = initialExpiration(source, $appState.config.default_expiration_seconds);
+    expiresAt = originalExpiration;
+    expirationMode = expiresAt ? "custom" : "never";
     readLimit = source?.read_limit ? String(source.read_limit) : "";
     void tick().then(() => {
       baseline = snapshot();
@@ -392,12 +386,11 @@
             ? { format: "markdown", content: markdown }
             : { format: "text", content, language: canonicalLanguage },
         visibility,
-        ...(pasteId || (expirationMode !== "never" && expiresAt)
-          ? {
-              expires_at:
-                expirationMode !== "never" && expiresAt ? new Date(expiresAt).toISOString() : null
-            }
-          : {}),
+        ...(pasteId
+          ? expiresAt === originalExpiration
+            ? {}
+            : { expires_at: expiresAt ? new Date(expiresAt).toISOString() : null }
+          : createExpiration(expiresAt)),
         ...(pasteId || readLimit ? { read_limit: readLimit ? Number(readLimit) : null } : {}),
         ...(canOrganize && (pasteId || folderId)
           ? { folder_id: folderId ? Number(folderId) : null }
@@ -412,9 +405,7 @@
           content: submittedContent,
           visibility,
           ...(contentKind === "text" ? { language: canonicalLanguage } : {}),
-          ...(expirationMode !== "never" && expiresAt
-            ? { expires_at: new Date(expiresAt).toISOString() }
-            : {}),
+          ...createExpiration(expiresAt),
           ...(readLimit ? { read_limit: Number(readLimit) } : {}),
           ...(canOrganize && folderId ? { folder_id: Number(folderId) } : {})
         };
@@ -435,6 +426,7 @@
           const message = reason instanceof Error ? reason.message : "upload failed";
           saveState = transitionSave(saveState, { type: "attachments-failed", message });
           paste = created;
+          originalExpiration = expiresAt;
           baseline = snapshot("");
           showNotice(
             `Paste changes were saved, but attachments were not uploaded: ${message}`,

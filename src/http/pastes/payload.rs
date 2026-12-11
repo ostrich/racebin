@@ -18,9 +18,9 @@ pub(super) struct FlatCreateRequest {
     #[schema(format = DateTime)]
     #[param(format = DateTime)]
     pub(super) expires_at: Option<String>,
-    /// Positive lifetime in seconds from creation. Cannot be combined with `expires_at`.
-    #[schema(minimum = 1)]
-    #[param(minimum = 1)]
+    /// Lifetime in seconds; zero means never expire. Omit both expiration fields for the server default. Cannot be combined with `expires_at`.
+    #[schema(minimum = 0)]
+    #[param(minimum = 0)]
     pub(super) expires_in: Option<i64>,
     #[schema(minimum = 1)]
     #[param(minimum = 1)]
@@ -42,8 +42,8 @@ pub(super) struct RawCreateQuery {
     /// Absolute RFC 3339 expiration time. Cannot be combined with `expires_in`.
     #[param(format = DateTime)]
     pub(super) expires_at: Option<String>,
-    /// Positive lifetime in seconds from creation. Cannot be combined with `expires_at`.
-    #[param(minimum = 1)]
+    /// Lifetime in seconds; zero means never expire. Omit both expiration fields for the server default. Cannot be combined with `expires_at`.
+    #[param(minimum = 0)]
     pub(super) expires_in: Option<i64>,
     #[param(minimum = 1)]
     pub(super) read_limit: Option<i64>,
@@ -79,8 +79,8 @@ pub(super) struct MultipartCreateRequest {
     /// Absolute RFC 3339 expiration time. Cannot be combined with `expires_in`.
     #[schema(format = DateTime)]
     expires_at: Option<String>,
-    /// Positive lifetime in seconds from creation. Cannot be combined with `expires_at`.
-    #[schema(minimum = 1)]
+    /// Lifetime in seconds; zero means never expire. Omit both expiration fields for the server default. Cannot be combined with `expires_at`.
+    #[schema(minimum = 0)]
     expires_in: Option<i64>,
     #[schema(minimum = 1)]
     read_limit: Option<i64>,

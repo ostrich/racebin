@@ -53,8 +53,8 @@ pub(crate) struct CreatePasteRequest {
     #[schema(format = DateTime)]
     pub expires_at: Option<String>,
     #[serde(default, deserialize_with = "optional_non_null")]
-    /// Positive lifetime in seconds from the time of creation. Cannot be combined with `expires_at`.
-    #[schema(minimum = 1)]
+    /// Lifetime in seconds; zero means never expire. Omit both expiration fields for the server default. Cannot be combined with `expires_at`.
+    #[schema(minimum = 0)]
     pub expires_in: Option<i64>,
     #[serde(default, deserialize_with = "optional_non_null")]
     #[schema(minimum = 1)]
@@ -290,7 +290,8 @@ impl CreatePasteRequest {
         let expires_at = match (self.expires_at, self.expires_in) {
             (Some(value), None) => Some(parse_timestamp(&value)?),
             (None, Some(seconds)) if seconds > 0 => Some(now.saturating_add(seconds)),
-            (None, Some(_)) => return Err("expires_in must be positive".into()),
+            (None, Some(0)) => None,
+            (None, Some(_)) => return Err("expires_in cannot be negative".into()),
             (None, None) => None,
             _ => unreachable!(),
         };
@@ -612,6 +613,18 @@ fn detect_language(content: &str) -> &'static str {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn zero_lifetime_selects_permanent_creation() {
+        let request = |seconds: i64| {
+            serde_json::from_value::<CreatePasteRequest>(json!({"expires_in": seconds}))
+                .unwrap()
+                .into_input(100)
+        };
+        assert_eq!(request(0).unwrap().expires_at, Some(None));
+        assert_eq!(request(60).unwrap().expires_at, Some(Some(160)));
+        assert!(request(-1).is_err());
+    }
 
     #[test]
     fn create_fields_may_be_omitted_but_not_null() {

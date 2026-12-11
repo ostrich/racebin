@@ -878,9 +878,9 @@
                 "$ref": "#/components/schemas/BodyInput"
               },
               "expires_in": {
-                "description": "Positive lifetime in seconds from the time of creation. Cannot be combined with `expires_at`.",
+                "description": "Lifetime in seconds; zero means never expire. Omit both expiration fields for the server default. Cannot be combined with `expires_at`.",
                 "format": "int64",
-                "minimum": 1,
+                "minimum": 0,
                 "type": "integer"
               },
               "folder_id": {
@@ -1008,9 +1008,9 @@
                 "type": "string"
               },
               "expires_in": {
-                "description": "Positive lifetime in seconds from creation. Cannot be combined with `expires_at`.",
+                "description": "Lifetime in seconds; zero means never expire. Omit both expiration fields for the server default. Cannot be combined with `expires_at`.",
                 "format": "int64",
-                "minimum": 1,
+                "minimum": 0,
                 "type": "integer"
               },
               "folder_id": {
@@ -1589,9 +1589,9 @@
                 "type": "string"
               },
               "expires_in": {
-                "description": "Positive lifetime in seconds from creation. Cannot be combined with `expires_at`.",
+                "description": "Lifetime in seconds; zero means never expire. Omit both expiration fields for the server default. Cannot be combined with `expires_at`.",
                 "format": "int64",
-                "minimum": 1,
+                "minimum": 0,
                 "type": "integer"
               },
               "file": {
@@ -1637,9 +1637,9 @@
                 "type": "string"
               },
               "expires_in": {
-                "description": "Positive lifetime in seconds from creation. Cannot be combined with `expires_at`.",
+                "description": "Lifetime in seconds; zero means never expire. Omit both expiration fields for the server default. Cannot be combined with `expires_at`.",
                 "format": "int64",
-                "minimum": 1,
+                "minimum": 0,
                 "type": "integer"
               },
               "file": {
@@ -5987,13 +5987,13 @@
             }
           },
           {
-            "description": "Positive lifetime in seconds from creation. Cannot be combined with `expires_at`.",
+            "description": "Lifetime in seconds; zero means never expire. Omit both expiration fields for the server default. Cannot be combined with `expires_at`.",
             "in": "query",
             "name": "expires_in",
             "required": false,
             "schema": {
               "format": "int64",
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer"
             }
           },

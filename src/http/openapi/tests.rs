@@ -527,7 +527,7 @@ fn creation_parameters_express_time_and_collection_constraints() {
             .unwrap_or_else(|| panic!("missing creation parameter {name}"))
     };
     assert_eq!(parameter("expires_at")["schema"]["format"], "date-time");
-    assert_eq!(parameter("expires_in")["schema"]["minimum"], 1);
+    assert_eq!(parameter("expires_in")["schema"]["minimum"], 0);
     assert_eq!(parameter("read_limit")["schema"]["minimum"], 1);
     assert!(value["paths"]["/pastes"]["post"]["description"]
         .as_str()
