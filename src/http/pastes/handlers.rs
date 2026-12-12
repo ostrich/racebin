@@ -559,7 +559,21 @@ pub(crate) async fn delete_paste(
         .delete_paste(&principal, &paste_id, expected_revision)
         .await
     {
-        Ok(true) => HttpResponse::NoContent().finish(),
+        Ok(true) => {
+            if !principal.owns_paste(current.owner_id) {
+                let _ = crate::instance::audit::record(
+                    &services.storage,
+                    &principal,
+                    "paste.deleted",
+                    "paste",
+                    Some(current.id),
+                    None,
+                    serde_json::json!({"owner_id":current.owner_id}),
+                )
+                .await;
+            }
+            HttpResponse::NoContent().finish()
+        }
         Ok(false) => error(StatusCode::NOT_FOUND, "not_found", "Paste not found"),
         Err(value) => domain_error(value),
     }

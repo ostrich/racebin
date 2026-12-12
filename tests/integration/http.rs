@@ -1293,6 +1293,15 @@ mod tests {
         )
         .await;
         assert_eq!(admin_cross_owner_delete.status(), StatusCode::NO_CONTENT);
+        let audited = sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM audit_events
+             WHERE action='paste.deleted' AND target_id=$1 AND actor_user_id=1",
+        )
+        .bind(&other_owner.id)
+        .fetch_one(repository.pool())
+        .await
+        .unwrap();
+        assert_eq!(audited, 1);
 
         let deleted = test::call_service(
             &app,
