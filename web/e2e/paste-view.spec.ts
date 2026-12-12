@@ -193,6 +193,11 @@ test("paste view offers a print action and a paper-safe layout", async ({ page }
     "/api/v1/pastes/sample-paste/raw"
   );
   await expect(page.locator(".paste-print-line")).toHaveCount(0);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".paste-code code")).toBeVisible();
+  await expect(page.locator(".paste-code code")).toHaveCSS("white-space", "pre-wrap");
+  await expect(page.locator(".paste-code .line-numbers")).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
   await page.getByRole("button", { name: "Print" }).click();
   await expect
     .poll(() =>
@@ -324,6 +329,11 @@ test("Markdown pastes default to rendered output and expose canonical source", a
   await page.getByRole("button", { name: "Markdown", exact: true }).click();
   await expect(page.locator(".paste-code .content")).toContainText("## Scene");
   await expect(page.locator(".paste-print-line")).toHaveCount(0);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".paste-code code")).toBeVisible();
+  await expect(page.locator(".paste-code code")).toHaveCSS("white-space", "pre-wrap");
+  await expect(page.locator(".paste-code .line-numbers")).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
   await page.getByRole("button", { name: "Print" }).click();
   await expect(page.locator(".paste-print-line")).toHaveCount(3);
   await expect

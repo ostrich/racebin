@@ -20,7 +20,9 @@
   .paste-view-options,
   .paste-floating-scrollbar,
   .paste-screen-metadata,
-  .paste-code-shell,
+  .paste-code-shell.print-ready,
+  .paste-code .line-numbers,
+  .paste-code .line-anchor,
   .attachment-row .icon-button {
     display: none;
   }
@@ -50,6 +52,21 @@
   }
 
   .paste-print-metadata strong {
+    color: black;
+  }
+
+  /* Browser print can run without the application's numbered print preparation. */
+  .paste-code,
+  .paste-code-content-scroll,
+  .paste-code .content {
+    display: block;
+    min-height: 0;
+    min-width: 0;
+    overflow: visible;
+    padding: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: transparent;
     color: black;
   }
 

@@ -133,7 +133,7 @@
   });
 </script>
 
-<div class:wrap-lines={wrap} class="paste-code-shell">
+<div class:print-ready={printLines.length > 0} class:wrap-lines={wrap} class="paste-code-shell">
   <div class="paste-code" style={`--line-number-width:${width}`}>
     <div bind:this={gutter} class="line-numbers" class:wrapped={wrap} aria-hidden="true">
       {#if wrap}
