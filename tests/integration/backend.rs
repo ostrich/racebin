@@ -258,6 +258,25 @@ pub(super) async fn backend_contract(repo: Database) {
         .unwrap();
     let after = accounts::admin_user(&repo, 2).await.unwrap().unwrap();
     assert!(after.image_hosting);
+    let filtered = accounts::list_admin_users(
+        &repo,
+        &accounts::AdminUserListQuery {
+            password_change_required: Some(false),
+            image_hosting: Some(true),
+            file_hosting: Some(false),
+            search: None,
+            role: Some("user"),
+            enabled: Some(true),
+            sort: "upload_storage",
+            descending: true,
+            page: 1,
+            page_size: 25,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(filtered.total_items, 1);
+    assert_eq!(filtered.items[0].id, 2);
     assert!(!after.file_hosting);
     assert_eq!(after.upload_quota_bytes, before.upload_quota_bytes);
     accounts::bulk_accounts(&repo, 1, &[2], AccountAction::DisableImages)
@@ -1210,7 +1229,7 @@ pub(super) async fn backend_contract(repo: Database) {
     let key_page = api_keys::list_page(
         &repo,
         &api_keys::ApiKeyListQuery {
-            scope: None,
+            scope: Some("paste:read"),
             user_id: Some(2),
             include_privileged: true,
             search: Some("survives"),

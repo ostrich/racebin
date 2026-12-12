@@ -2,8 +2,11 @@ use super::*;
 #[derive(Serialize, utoipa::ToSchema)]
 struct SessionRow {
     id: i64,
+    /// True for the session making this request.
     current: bool,
+    /// Address at login, not the most recent request.
     login_ip: Option<String>,
+    /// Browser and OS family hint, not a verified device identity.
     client_label: Option<String>,
     #[schema(format=DateTime)]
     created_at: String,
@@ -20,8 +23,10 @@ struct AdminSessionPage {
 #[derive(Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in=Query)]
 pub(crate) struct SessionQuery {
+    /// One-based result page.
     #[param(minimum = 1)]
     page: Option<u32>,
+    /// Maximum sessions per page. Defaults to 25.
     #[param(minimum = 1, maximum = 100)]
     page_size: Option<u32>,
 }
@@ -56,7 +61,7 @@ pub(crate) async fn admin_sessions(
     };
     let (page, page_size) = match contract::page_parameters(q.page, q.page_size, 25) {
         Ok(p) => p,
-        Err(m) => return error(StatusCode::BAD_REQUEST, "invalid_query", &m),
+        Err(m) => return error(StatusCode::BAD_REQUEST, "invalid_query", m),
     };
     let rows = match accounts::active_sessions(&services.storage, *id, management_authority(&actor))
         .await

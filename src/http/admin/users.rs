@@ -155,8 +155,11 @@ pub(crate) async fn admin_users(
 #[derive(Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub(crate) struct AdminUserQuery {
+    /// Filter by whether a password change is required.
     password_change_required: Option<bool>,
+    /// Filter by permission to host images.
     image_hosting: Option<bool>,
+    /// Filter by permission to host files.
     file_hosting: Option<bool>,
     /// Case-insensitive username search.
     search: Option<String>,

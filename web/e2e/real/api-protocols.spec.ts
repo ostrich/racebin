@@ -261,3 +261,19 @@ test("multi-file creation and later uploads publish complete bytes in selection 
   expect(personalPage.items).toHaveLength(1);
   expect(personalPage.items[0]).not.toHaveProperty("owner_username");
 });
+test("administrators can inspect and revoke individual browser sessions", async ({ request }) => {
+  const csrf = await login(request);
+  const { user } = await (await request.get("/api/v1/session")).json();
+  const path = "/api/v1/admin/users/" + user.id + "/sessions";
+  const list = await request.get(path);
+  expect(list.status()).toBe(200);
+  const { items } = await list.json();
+  const current = items.find((item: { current: boolean }) => item.current);
+  expect(current.login_ip).toBeTruthy();
+  expect(current.client_label).toBeTruthy();
+  expect(JSON.stringify(items)).not.toMatch(/token|csrf/);
+  const url = path + "/" + current.id;
+  expect((await request.delete(url)).status()).toBe(403);
+  expect((await request.delete(url, { headers: { "X-CSRF-Token": csrf } })).status()).toBe(204);
+  expect((await (await request.get("/api/v1/session")).json()).authenticated).toBe(false);
+});

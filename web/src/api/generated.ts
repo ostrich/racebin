@@ -1401,9 +1401,11 @@ export interface components {
         };
         SessionResponse: components["schemas"]["BrowserSessionResponse"] | components["schemas"]["BearerSessionResponse"] | components["schemas"]["AnonymousSessionResponse"];
         SessionRow: {
+            /** @description Browser and OS family hint, not a verified device identity. */
             client_label?: string | null;
             /** Format: date-time */
             created_at: string;
+            /** @description True for the session making this request. */
             current: boolean;
             /** Format: date-time */
             expires_at: string;
@@ -1411,6 +1413,7 @@ export interface components {
             id: number;
             /** Format: date-time */
             last_used_at: string;
+            /** @description Address at login, not the most recent request. */
             login_ip?: string | null;
         };
         UpdatePasteRequest: {
@@ -1849,6 +1852,7 @@ export interface operations {
     admin_keys: {
         parameters: {
             query?: {
+                /** @description Exact account ID of the key owner. */
                 owner_id?: number;
                 /** @description Exact scope identifier from capabilities. */
                 scope?: string;
@@ -2683,8 +2687,11 @@ export interface operations {
     admin_users: {
         parameters: {
             query?: {
+                /** @description Filter by whether a password change is required. */
                 password_change_required?: boolean;
+                /** @description Filter by permission to host images. */
                 image_hosting?: boolean;
+                /** @description Filter by permission to host files. */
                 file_hosting?: boolean;
                 /** @description Case-insensitive username search. */
                 search?: string;
@@ -3185,7 +3192,9 @@ export interface operations {
     admin_sessions: {
         parameters: {
             query?: {
+                /** @description One-based result page. */
                 page?: number;
+                /** @description Maximum sessions per page. Defaults to 25. */
                 page_size?: number;
             };
             header?: never;

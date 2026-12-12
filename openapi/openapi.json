@@ -2390,6 +2390,7 @@
       "SessionRow": {
         "properties": {
           "client_label": {
+            "description": "Browser and OS family hint, not a verified device identity.",
             "type": [
               "string",
               "null"
@@ -2400,6 +2401,7 @@
             "type": "string"
           },
           "current": {
+            "description": "True for the session making this request.",
             "type": "boolean"
           },
           "expires_at": {
@@ -2415,6 +2417,7 @@
             "type": "string"
           },
           "login_ip": {
+            "description": "Address at login, not the most recent request.",
             "type": [
               "string",
               "null"
@@ -3257,6 +3260,7 @@
         "operationId": "admin_keys",
         "parameters": [
           {
+            "description": "Exact account ID of the key owner.",
             "in": "query",
             "name": "owner_id",
             "required": false,
@@ -4779,6 +4783,7 @@
         "operationId": "admin_users",
         "parameters": [
           {
+            "description": "Filter by whether a password change is required.",
             "in": "query",
             "name": "password_change_required",
             "required": false,
@@ -4787,6 +4792,7 @@
             }
           },
           {
+            "description": "Filter by permission to host images.",
             "in": "query",
             "name": "image_hosting",
             "required": false,
@@ -4795,6 +4801,7 @@
             }
           },
           {
+            "description": "Filter by permission to host files.",
             "in": "query",
             "name": "file_hosting",
             "required": false,
@@ -5670,6 +5677,7 @@
             }
           },
           {
+            "description": "One-based result page.",
             "in": "query",
             "name": "page",
             "required": false,
@@ -5680,6 +5688,7 @@
             }
           },
           {
+            "description": "Maximum sessions per page. Defaults to 25.",
             "in": "query",
             "name": "page_size",
             "required": false,

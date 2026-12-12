@@ -387,8 +387,8 @@ status, sort, and direction; invitation history and the owner audit log support
 server-side search. The OpenAPI operation for each list defines its exact enum
 values and default order.
 
-`GET /api/v1/admin/summary` supplies the bounded aggregate counts used by the
-administration overview. Clients do not need to download entire user,
+`GET /api/v1/admin/summary` remains available to external dashboards. Its
+storage figure covers pastes and their attachments, not standalone uploads. Clients do not need to download entire user,
 invitation, paste, or audit collections to build a dashboard. Administrative
 paste results and API-key results include `owner_username`, avoiding a second
 unbounded user-list request to label each row.
@@ -397,6 +397,24 @@ Folders remain an intentionally small, non-paginated navigation collection.
 The per-user maximum is published as `max_folders_per_user` by
 `GET /api/v1/capabilities`; creation returns `folder_limit` after that bound is
 reached.
+
+### Account administration
+
+- `GET /admin/users` also accepts boolean `image_hosting`, `file_hosting` and
+  `password_change_required`. Sort by `storage` for paste bytes, `uploads`
+  for upload count or `upload_storage` for upload bytes.
+- `PATCH /admin/users` accepts e.g. `{"user_ids":[3,4],"action":"enable_images"}`.
+  One action applies atomically to 1–100 distinct ordinary accounts. Self,
+  administrators and the owner are excluded. Actions are `enable`, `disable`,
+  `sign_out`, `enable_images`, `disable_images`, `enable_files` and
+  `disable_files`. Quotas are not changed. Requires `user:manage`.
+- `GET /admin/users/{id}/sessions` lists active browser sessions with login
+  address, browser/OS hint, timestamps and a current-session flag.
+  `DELETE /admin/users/{id}/sessions/{session_id}` ends one session.
+  Both require a managing administrator's browser session. The existing
+  revoke-all operation still accepts authorized bearer keys.
+- `GET /admin/api-keys` accepts exact `owner_id` and `scope` filters.
+  Paste list items include an `etag` to pass unchanged in `If-Match`.
 
 ## Content conversion
 

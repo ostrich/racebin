@@ -105,6 +105,7 @@ pub(crate) async fn admin_keys(
 #[derive(Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub(crate) struct AdminApiKeyQuery {
+    /// Exact account ID of the key owner.
     #[param(minimum = 1)]
     owner_id: Option<i64>,
     /// Exact scope identifier from capabilities.

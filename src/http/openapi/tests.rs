@@ -508,18 +508,28 @@ fn growing_administrative_collections_publish_page_contracts() {
         (
             "/admin/users",
             "AdminUserPage",
-            &["search", "role", "status", "sort", "direction"][..],
+            &[
+                "search",
+                "role",
+                "status",
+                "sort",
+                "direction",
+                "password_change_required",
+                "image_hosting",
+                "file_hosting",
+            ][..],
         ),
         (
             "/admin/api-keys",
             "ApiKeyPage",
-            &["search", "status", "sort", "direction"][..],
+            &["search", "status", "sort", "direction", "scope", "owner_id"][..],
         ),
         (
             "/account/api-keys",
             "ApiKeyPage",
             &["search", "status", "sort", "direction"][..],
         ),
+        ("/admin/users/{id}/sessions", "AdminSessionPage", &[][..]),
         ("/admin/audit-events", "AuditEventPage", &["search"][..]),
     ] {
         let operation = &value["paths"][path]["get"];
