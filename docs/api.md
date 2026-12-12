@@ -157,6 +157,9 @@ create a private paste but receives `403` when replaying its creation; include
 The raw media type determines the representation: `text/plain` creates plain
 text and may use the `language` query parameter, `text/markdown` creates
 canonical Markdown, and `text/html` imports supported markup into Markdown.
+HTML import sanitizes input first. It supports headings, inline formatting,
+links, lists and task checkboxes, code blocks, and simple tables with cell
+breaks. It does not preserve arbitrary styling, merged cells, or images.
 Raw requests therefore do not accept `content`
 or `format` query parameters. A new paste must contain non-empty text/rich-text
 content or at least one attachment. Create fields may be omitted but may not be
@@ -362,5 +365,10 @@ reached.
   "target_format":"markdown"
 }
 ```
+
+The server validates converted Markdown against the same limits as a saved
+paste. Plain-text output keeps list markers, task state, and line breaks;
+table cells are separated with tabs. This projection is intended for reading,
+not as a lossless way to store or reconstruct the original markup.
 
 Rendered HTML is derived and never becomes a competing stored representation.

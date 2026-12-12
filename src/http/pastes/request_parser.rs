@@ -36,8 +36,7 @@ pub(super) async fn parse_non_multipart(
             let mut content = String::from_utf8(bytes.to_vec())
                 .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_text", "Text input must be UTF-8"))?;
             if content_type == "text/html" {
-                content = crate::pastes::html_to_document(&content)
-                    .and_then(|document| crate::pastes::document_to_markdown(&document))
+                content = crate::pastes::html_to_markdown(&content)
                     .map_err(|message| error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_paste", message))?;
             }
             let mut query = FlatCreateRequest::from(query);

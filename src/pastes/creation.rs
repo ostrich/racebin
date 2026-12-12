@@ -1,6 +1,6 @@
 use super::{
     lifecycle::{CreationState, IdempotencyState},
-    validation::{normalized_content, validate_input},
+    validation::{validate_input, validated_content},
     CreationOwnership, Paste, PasteCreation, PasteInput,
 };
 use super::{DomainError, DomainResult, PasteService, Principal};
@@ -32,7 +32,7 @@ impl PasteService {
         let now = unix_timestamp();
         validate_input(input, now)?;
         let content_kind = input.content_kind.as_deref().unwrap_or("text");
-        let content = normalized_content(content_kind, input.content.as_deref().unwrap_or(""))?;
+        let content = validated_content(content_kind, input.content.as_deref().unwrap_or(""))?;
         let id = Uuid::new_v4().simple().to_string()[..24].to_string();
         let folder_id = input.folder_id.flatten();
         self.validate_folder_owner(owner, folder_id).await?;
@@ -92,6 +92,8 @@ impl PasteService {
         let owner = principal
             .user_id()
             .ok_or_else(|| DomainError::forbidden("Authentication required"))?;
+        let content_kind = input.content_kind.as_deref().unwrap_or("text");
+        let content = validated_content(content_kind, input.content.as_deref().unwrap_or(""))?;
         let _guard = self.storage.lock_writes().await;
         let key_hash = hash_token(key);
         let now = unix_timestamp();
@@ -144,8 +146,6 @@ impl PasteService {
         }
 
         validate_input(input, now)?;
-        let content_kind = input.content_kind.as_deref().unwrap_or("text");
-        let content = normalized_content(content_kind, input.content.as_deref().unwrap_or(""))?;
         let folder_id = input.folder_id.flatten();
         self.validate_folder_owner(owner, folder_id).await?;
         let id = Uuid::new_v4().simple().to_string()[..24].to_string();

@@ -22,7 +22,7 @@ pub use model::{
     PasteRead,
 };
 pub(crate) use rich_text::document_to_markdown;
-pub use rich_text::{html_to_document, render_markdown, text_to_markdown, MarkdownOutput};
+pub use rich_text::{html_to_markdown, render_markdown, text_to_markdown, MarkdownOutput};
 pub(crate) use validation::{can_preview_content, validate_paste_query};
 
 #[derive(Clone)]

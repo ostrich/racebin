@@ -224,19 +224,6 @@ pub fn document_to_text(document: &Value) -> String {
     output.trim_end_matches('\n').to_string()
 }
 
-#[cfg(test)]
-pub fn document_to_html(document: &Value) -> String {
-    let mut output = String::new();
-    if let Some(children) = document.get("content").and_then(Value::as_array) {
-        for child in children {
-            write_html_node(child, &mut output);
-        }
-    }
-    output
-}
-
-/// Converts Racebin's former ProseMirror representation to portable Markdown.
-/// This is retained only for database and HTML-import conversion.
 pub fn document_to_markdown(document: &Value) -> Result<String, String> {
     validate_document(document)?;
     let mut output = String::new();
@@ -418,172 +405,6 @@ fn write_markdown_text(node: &Value, output: &mut String) -> Result<(), String> 
     Ok(())
 }
 
-#[cfg(test)]
-fn write_html_node(node: &Value, output: &mut String) {
-    let node_type = node.get("type").and_then(Value::as_str).unwrap_or("");
-    let attrs = node.get("attrs").and_then(Value::as_object);
-    let align = attrs
-        .and_then(|attrs| attrs.get("textAlign"))
-        .and_then(Value::as_str)
-        .filter(|value| matches!(*value, "left" | "center" | "right"))
-        .map(|value| format!(" style=\"text-align: {value}\""))
-        .unwrap_or_default();
-    match node_type {
-        "text" => write_marked_text(node, output),
-        "hardBreak" => output.push_str("<br>"),
-        "horizontalRule" => output.push_str("<hr>"),
-        "paragraph" => write_container("p", &align, node, output),
-        "heading" => {
-            let level = attrs
-                .and_then(|attrs| attrs.get("level"))
-                .and_then(Value::as_i64)
-                .unwrap_or(1)
-                .clamp(1, 3);
-            write_container(&format!("h{level}"), &align, node, output);
-        }
-        "bulletList" => write_container("ul", "", node, output),
-        "orderedList" => {
-            let start = attrs
-                .and_then(|attrs| attrs.get("start"))
-                .and_then(Value::as_i64)
-                .unwrap_or(1);
-            let list_type = attrs
-                .and_then(|attrs| attrs.get("type"))
-                .and_then(Value::as_str);
-            let mut html_attrs = if start != 1 {
-                format!(" start=\"{start}\"")
-            } else {
-                String::new()
-            };
-            if let Some(list_type) =
-                list_type.filter(|value| matches!(*value, "1" | "a" | "A" | "i" | "I"))
-            {
-                html_attrs.push_str(&format!(" type=\"{list_type}\""));
-            }
-            write_container("ol", &html_attrs, node, output);
-        }
-        "listItem" => write_container("li", "", node, output),
-        "blockquote" => write_container("blockquote", "", node, output),
-        "codeBlock" => {
-            let language = attrs
-                .and_then(|attrs| attrs.get("language"))
-                .and_then(Value::as_str)
-                .filter(|value| {
-                    value.chars().all(|character| {
-                        character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '+')
-                    })
-                });
-            output.push_str("<pre><code");
-            if let Some(language) = language {
-                output.push_str(&format!(" class=\"language-{language}\""));
-            }
-            output.push('>');
-            if let Some(children) = node.get("content").and_then(Value::as_array) {
-                for child in children {
-                    escape_html(
-                        child.get("text").and_then(Value::as_str).unwrap_or(""),
-                        output,
-                    );
-                }
-            }
-            output.push_str("</code></pre>");
-        }
-        "doc" => {
-            if let Some(children) = node.get("content").and_then(Value::as_array) {
-                for child in children {
-                    write_html_node(child, output);
-                }
-            }
-        }
-        _ => {}
-    }
-}
-
-#[cfg(test)]
-fn write_container(tag: &str, attributes: &str, node: &Value, output: &mut String) {
-    output.push('<');
-    output.push_str(tag);
-    output.push_str(attributes);
-    output.push('>');
-    if let Some(children) = node.get("content").and_then(Value::as_array) {
-        for child in children {
-            write_html_node(child, output);
-        }
-    }
-    output.push_str("</");
-    output.push_str(tag);
-    output.push('>');
-}
-
-#[cfg(test)]
-fn write_marked_text(node: &Value, output: &mut String) {
-    let marks = node
-        .get("marks")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    for mark in &marks {
-        match mark.get("type").and_then(Value::as_str).unwrap_or("") {
-            "bold" => output.push_str("<strong>"),
-            "italic" => output.push_str("<em>"),
-            "underline" => output.push_str("<u>"),
-            "strike" => output.push_str("<s>"),
-            "code" => output.push_str("<code>"),
-            "link" => {
-                let attrs = mark.get("attrs").and_then(Value::as_object);
-                output.push_str("<a href=\"");
-                escape_html(
-                    attrs
-                        .and_then(|attrs| attrs.get("href"))
-                        .and_then(Value::as_str)
-                        .unwrap_or(""),
-                    output,
-                );
-                output.push_str("\" rel=\"noopener noreferrer nofollow\" target=\"_blank\"");
-                if let Some(title) = attrs
-                    .and_then(|attrs| attrs.get("title"))
-                    .and_then(Value::as_str)
-                {
-                    output.push_str(" title=\"");
-                    escape_html(title, output);
-                    output.push('"');
-                }
-                output.push('>');
-            }
-            _ => {}
-        }
-    }
-    escape_html(
-        node.get("text").and_then(Value::as_str).unwrap_or(""),
-        output,
-    );
-    for mark in marks.iter().rev() {
-        match mark.get("type").and_then(Value::as_str).unwrap_or("") {
-            "bold" => output.push_str("</strong>"),
-            "italic" => output.push_str("</em>"),
-            "underline" => output.push_str("</u>"),
-            "strike" => output.push_str("</s>"),
-            "code" => output.push_str("</code>"),
-            "link" => output.push_str("</a>"),
-            _ => {}
-        }
-    }
-}
-
-#[cfg(test)]
-fn escape_html(value: &str, output: &mut String) {
-    for character in value.chars() {
-        match character {
-            '&' => output.push_str("&amp;"),
-            '<' => output.push_str("&lt;"),
-            '>' => output.push_str("&gt;"),
-            '"' => output.push_str("&quot;"),
-            '\'' => output.push_str("&#39;"),
-            _ => output.push(character),
-        }
-    }
-}
-
 fn append_text(node: &Value, output: &mut String, list_depth: usize) {
     let Some(object) = node.as_object() else {
         return;
@@ -631,20 +452,7 @@ fn append_text(node: &Value, output: &mut String, list_depth: usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::html_import::html_to_document;
     use super::*;
-    use proptest::prelude::*;
-
-    proptest! {
-        #[test]
-        fn arbitrary_html_imports_to_a_valid_serializable_document(input in ".{0,4096}") {
-            let document = html_to_document(&input).expect("HTML import should be total");
-            prop_assert!(validate_document(&document).is_ok());
-            let rendered = document_to_html(&document);
-            let reparsed = html_to_document(&rendered).expect("rendered HTML should be importable");
-            prop_assert!(validate_document(&reparsed).is_ok());
-        }
-    }
 
     #[test]
     fn text_conversion_preserves_script_line_breaks() {
@@ -719,18 +527,6 @@ mod tests {
     }
 
     #[test]
-    fn html_import_produces_portable_markdown() {
-        let html = "<h1>Episode title</h1><p><strong>INT. LAB - NIGHT</strong></p><p style=\"text-align:center\"><em>Quietly</em><br>We should go.</p><ol start=\"0\"><li><p>First beat</p></li></ol>";
-        let document = html_to_document(html).unwrap();
-        let output = document_to_markdown(&document).unwrap();
-        assert!(output.contains("# Episode title"), "{output}");
-        assert!(output.contains("**INT. LAB - NIGHT**"));
-        assert!(!output.contains("align"));
-        assert!(output.contains("0. First beat"));
-        assert!(crate::pastes::render_markdown(&output).is_ok());
-    }
-
-    #[test]
     fn legacy_conversion_refuses_nonportable_formatting() {
         let aligned = json!({"type":"doc","content":[{"type":"paragraph","attrs":{"textAlign":"center"},"content":[{"type":"text","text":"Centered"}]}]});
         assert!(document_to_markdown(&aligned)
@@ -740,40 +536,5 @@ mod tests {
         assert!(document_to_markdown(&underlined)
             .unwrap_err()
             .contains("Underline"));
-    }
-
-    #[test]
-    fn html_import_excludes_foreign_namespace_mutation_xss() {
-        // Namespace-switching cases from Ammonia's RUSTSEC-2026-0533 fix.
-        // Racebin must never opt these foreign/raw-text elements into its
-        // allowlist, even when sanitizer dependencies change.
-        for input in [
-            "<svg><foreignObject><math><iframe><!--</iframe><img src onerror=alert(1)>",
-            "<math><mi><svg><iframe><!--</iframe><img src onerror=alert(1)>",
-        ] {
-            let document = html_to_document(input).unwrap();
-            let output = document_to_html(&document);
-            for forbidden in ["<svg", "<math", "<iframe", "<img", "onerror="] {
-                assert!(
-                    !output.contains(forbidden),
-                    "unexpected {forbidden}: {output}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn html_import_removes_active_content_and_normalizes_links() {
-        let document = html_to_document(
-            "<script>alert(1)</script><p onclick=\"bad()\"><a href=\"javascript:alert(2)\">bad</a><a href=\"/help\" target=\"popup\" class=\"foreign\">good</a></p>",
-        )
-        .unwrap();
-        let output = document_to_html(&document);
-        assert!(!output.contains("script"));
-        assert!(!output.contains("onclick"));
-        assert!(!output.contains("javascript:"));
-        assert!(!output.contains("foreign"));
-        assert!(output.contains("href=\"/help\""));
-        assert!(output.contains("noopener noreferrer nofollow"));
     }
 }

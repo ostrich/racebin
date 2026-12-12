@@ -1,0 +1,42 @@
+[
+  {
+    "name": "dialogue",
+    "html": "<h1>Episode title</h1><p><strong>INT. LAB</strong></p><p><em>Quietly</em><br>Go.</p>",
+    "expected": "<h1>Episode title"
+  },
+  {
+    "name": "table",
+    "html": "<table><tr><th>A</th><th>B</th></tr><tr><td>left|right<br>next</td><td>end</td></tr></table>",
+    "expected": "left|right<br"
+  },
+  {
+    "name": "tasks",
+    "html": "<ul><li><input type=\"checkbox\" checked>Done</li><li><input type=\"checkbox\">Later</li></ul>",
+    "expected": "type=\"checkbox\""
+  },
+  {
+    "name": "list",
+    "html": "<ol start=\"0\"><li>zero<ul><li>nested</li></ul></li><li>one</li></ol>",
+    "expected": "start=\"0\""
+  },
+  {
+    "name": "literal",
+    "html": "<p># not heading</p><p>1. text</p><p>- item</p>",
+    "expected": "# not heading"
+  },
+  {
+    "name": "code",
+    "html": "<pre><code class=\"language-sh\">text\n```\nend\n</code></pre><p><code>a`b</code></p>",
+    "expected": "class=\"language-sh\""
+  },
+  {
+    "name": "link",
+    "html": "<p><a href=\"https://example.org/a b(c\">link</a></p>",
+    "expected": "href=\"https://example.org/a%20b(c"
+  },
+  {
+    "name": "strike",
+    "html": "<p><em><del>both</del></em></p>",
+    "expected": "<del>both</del>"
+  }
+]

@@ -1,14 +1,17 @@
-use super::prosemirror::validate_document;
+use htmd::{
+    element_handler::{Context, Element, Handlers},
+    options::{BulletListMarker, Options},
+    HtmlToMarkdown,
+};
 use html5ever::{local_name, ns, parse_fragment, tendril::TendrilSink, QualName};
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
-use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 
 const MAX_DOCUMENT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_HTML_DEPTH: usize = 64;
 const MAX_HTML_NODES: usize = 100_000;
 
-pub fn html_to_document(input: &str) -> Result<Value, String> {
+pub fn html_to_markdown(input: &str) -> Result<String, String> {
     if input.len() > MAX_DOCUMENT_BYTES {
         return Err("Rich-text HTML exceeds 2 MiB".into());
     }
@@ -22,6 +25,18 @@ pub fn html_to_document(input: &str) -> Result<Value, String> {
         "h1",
         "h2",
         "h3",
+        "h4",
+        "h5",
+        "h6",
+        "div",
+        "table",
+        "thead",
+        "tbody",
+        "tr",
+        "td",
+        "th",
+        "input",
+        "strike",
         "strong",
         "b",
         "em",
@@ -41,6 +56,7 @@ pub fn html_to_document(input: &str) -> Result<Value, String> {
     .into_iter()
     .collect::<HashSet<_>>();
     let attributes = HashMap::from([
+        ("input", HashSet::from(["type", "checked"])),
         ("a", HashSet::from(["href", "title"])),
         ("ol", HashSet::from(["start"])),
         ("code", HashSet::from(["class"])),
@@ -55,8 +71,12 @@ pub fn html_to_document(input: &str) -> Result<Value, String> {
         .url_relative(ammonia::UrlRelative::PassThrough)
         .link_rel(Some("noopener noreferrer nofollow"))
         .attribute_filter(|element, attribute, value| match (element, attribute) {
+            ("input", "type") if value.eq_ignore_ascii_case("checkbox") => Some("checkbox".into()),
+            ("input", "checked") => Some(value.into()),
             ("code", "class") => normalize_language_class(value),
-            ("ol", "start") if value.parse::<i64>().is_ok() => Some(value.into()),
+            ("ol", "start") if value.parse::<u32>().is_ok_and(|n| n <= 999_999_999) => {
+                Some(value.into())
+            }
             (_, "href" | "title") => Some(value.into()),
             _ => None,
         })
@@ -64,15 +84,58 @@ pub fn html_to_document(input: &str) -> Result<Value, String> {
         .to_string();
     let dom = parse_html(&cleaned);
     validate_html_tree(&dom.document)?;
-    let mut content = Vec::new();
-    let root = dom.document.clone();
-    collect_blocks(&root, &mut content);
-    if content.is_empty() {
-        content.push(json!({"type":"paragraph","content":[]}));
-    }
-    let document = json!({"type":"doc","content":content});
-    validate_document(&document)?;
-    Ok(document)
+    drop(dom);
+    HtmlToMarkdown::builder()
+        .options(Options {
+            bullet_list_marker: BulletListMarker::Dash,
+            ul_bullet_spacing: 1,
+            ol_number_spacing: 1,
+            pad_table_cells: false,
+            bare_pre_as_code_block: true,
+            ..Options::default()
+        })
+        .add_handler(
+            vec!["s", "strike", "del"],
+            |handlers: &dyn Handlers, el: &Element| {
+                let text = handlers.walk_children_content(el.node, Context::INLINE);
+                Some(format!("~~{text}~~").into())
+            },
+        )
+        .add_handler(vec!["input"], |_: &dyn Handlers, el: &Element| {
+            let attrs = el.node.attrs();
+            if attrs.get("type") != Some("checkbox") {
+                return None;
+            }
+            Some(
+                if attrs.get("checked").is_some() {
+                    "[x] "
+                } else {
+                    "[ ] "
+                }
+                .into(),
+            )
+        })
+        .add_handler(vec!["br"], |handlers: &dyn Handlers, el: &Element| {
+            let mut parent = el.node.parent();
+            while let Some(node) = parent {
+                if matches!(node.tag_name(), Some("th" | "td")) {
+                    return Some("<br>".into());
+                }
+                parent = node.parent();
+            }
+            handlers.fallback(el)
+        })
+        .add_handler(vec!["ol"], |handlers: &dyn Handlers, el: &Element| {
+            // htmd clamps ordered lists to one; GFM takes its start from the first marker.
+            let mut result = handlers.fallback(el)?;
+            if el.node.attrs().get("start") == Some("0") {
+                result.content = result.content.replacen("1. ", "0. ", 1);
+            }
+            Some(result)
+        })
+        .build()
+        .convert(cleaned.as_str())
+        .map_err(|e| e.to_string())
 }
 
 fn parse_html(input: &str) -> RcDom {
@@ -124,207 +187,6 @@ fn normalize_language_class(value: &str) -> Option<std::borrow::Cow<'_, str>> {
     .then(|| std::borrow::Cow::Owned(format!("language-{language}")))
 }
 
-fn node_name(node: &Handle) -> Option<String> {
-    match &node.data {
-        NodeData::Element { name, .. } => Some(name.local.to_string()),
-        _ => None,
-    }
-}
-
-fn node_attributes(node: &Handle) -> HashMap<String, String> {
-    match &node.data {
-        NodeData::Element { attrs, .. } => attrs
-            .borrow()
-            .iter()
-            .map(|attribute| {
-                (
-                    attribute.name.local.to_string(),
-                    attribute.value.to_string(),
-                )
-            })
-            .collect(),
-        _ => HashMap::new(),
-    }
-}
-
-fn collect_blocks(node: &Handle, output: &mut Vec<Value>) {
-    for child in node.children.borrow().iter() {
-        let Some(name) = node_name(child) else {
-            if matches!(&child.data, NodeData::Document) {
-                collect_blocks(child, output);
-            } else if matches!(&child.data, NodeData::Text { contents } if !contents.borrow().trim().is_empty())
-            {
-                let mut inline = Vec::new();
-                collect_inline(child, &[], &mut inline);
-                output.push(json!({"type":"paragraph","content":inline}));
-            }
-            continue;
-        };
-        match name.as_str() {
-            "p" | "h1" | "h2" | "h3" => {
-                let mut inline = Vec::new();
-                collect_inline_children(child, &[], &mut inline);
-                let attrs = node_attributes(child);
-                let align = attrs
-                    .get("style")
-                    .and_then(|style| style.strip_prefix("text-align: "));
-                if name == "p" {
-                    output.push(json!({
-                        "type":"paragraph",
-                        "attrs":{"textAlign":align},
-                        "content":inline
-                    }));
-                } else {
-                    output.push(json!({
-                        "type":"heading",
-                        "attrs":{"level":name[1..].parse::<i64>().unwrap_or(1),"textAlign":align},
-                        "content":inline
-                    }));
-                }
-            }
-            "ul" | "ol" => output.push(list_node(child, name == "ol")),
-            "blockquote" => {
-                let mut content = Vec::new();
-                collect_blocks(child, &mut content);
-                output.push(json!({"type":"blockquote","content":content}));
-            }
-            "pre" => {
-                let mut text = String::new();
-                collect_text(child, &mut text);
-                let language = child
-                    .children
-                    .borrow()
-                    .iter()
-                    .find(|item| node_name(item).as_deref() == Some("code"))
-                    .and_then(|code| node_attributes(code).get("class").cloned())
-                    .and_then(|class| class.strip_prefix("language-").map(str::to_string));
-                output.push(json!({
-                    "type":"codeBlock","attrs":{"language":language},
-                    "content": if text.is_empty() { Vec::<Value>::new() } else { vec![json!({"type":"text","text":text})] }
-                }));
-            }
-            "hr" => output.push(json!({"type":"horizontalRule"})),
-            "html" | "body" | "div" | "section" | "article" | "main" => {
-                collect_blocks(child, output);
-            }
-            _ => {
-                let mut inline = Vec::new();
-                collect_inline(child, &[], &mut inline);
-                if !inline.is_empty() {
-                    output.push(json!({"type":"paragraph","content":inline}));
-                }
-            }
-        }
-    }
-}
-
-fn list_node(node: &Handle, ordered: bool) -> Value {
-    let attrs = node_attributes(node);
-    let mut items = Vec::new();
-    for child in node.children.borrow().iter() {
-        if node_name(child).as_deref() != Some("li") {
-            continue;
-        }
-        let mut blocks = Vec::new();
-        let mut direct_inline = Vec::new();
-        for item in child.children.borrow().iter() {
-            if node_name(item).is_some_and(|name| {
-                matches!(
-                    name.as_str(),
-                    "p" | "h1" | "h2" | "h3" | "ul" | "ol" | "blockquote" | "pre"
-                )
-            }) {
-                if !direct_inline.is_empty() {
-                    blocks.push(
-                        json!({"type":"paragraph","content":std::mem::take(&mut direct_inline)}),
-                    );
-                }
-                let temporary = RcDom::default();
-                temporary.document.children.borrow_mut().push(item.clone());
-                collect_blocks(&temporary.document, &mut blocks);
-            } else {
-                collect_inline(item, &[], &mut direct_inline);
-            }
-        }
-        if !direct_inline.is_empty() || blocks.is_empty() {
-            blocks.insert(0, json!({"type":"paragraph","content":direct_inline}));
-        }
-        items.push(json!({"type":"listItem","content":blocks}));
-    }
-    if ordered {
-        json!({"type":"orderedList","attrs":{
-            "start":attrs.get("start").and_then(|value| value.parse::<i64>().ok()).unwrap_or(1),
-            "type":attrs.get("type")
-        },"content":items})
-    } else {
-        json!({"type":"bulletList","content":items})
-    }
-}
-
-fn collect_inline_children(node: &Handle, marks: &[Value], output: &mut Vec<Value>) {
-    for child in node.children.borrow().iter() {
-        collect_inline(child, marks, output);
-    }
-}
-
-fn collect_inline(node: &Handle, marks: &[Value], output: &mut Vec<Value>) {
-    match &node.data {
-        NodeData::Text { contents } => {
-            let text = contents.borrow().to_string();
-            if !text.is_empty() {
-                let mut value = json!({"type":"text","text":text});
-                if !marks.is_empty() {
-                    value["marks"] = Value::Array(marks.to_vec());
-                }
-                output.push(value);
-            }
-        }
-        NodeData::Element { name, .. } if name.local.as_ref() == "br" => {
-            output.push(json!({"type":"hardBreak"}));
-        }
-        NodeData::Element { name, .. } => {
-            let name = name.local.as_ref();
-            let mut next_marks = marks.to_vec();
-            let mark = match name {
-                "strong" | "b" => Some(json!({"type":"bold"})),
-                "em" | "i" => Some(json!({"type":"italic"})),
-                "u" => Some(json!({"type":"underline"})),
-                "s" | "del" => Some(json!({"type":"strike"})),
-                "code" => Some(json!({"type":"code"})),
-                "a" => {
-                    let attrs = node_attributes(node);
-                    attrs.get("href").map(|href| {
-                        json!({"type":"link","attrs":{
-                            "href":href,"title":attrs.get("title"),"target":"_blank",
-                            "rel":"noopener noreferrer nofollow","class":null
-                        }})
-                    })
-                }
-                _ => None,
-            };
-            if let Some(mark) = mark {
-                if !next_marks
-                    .iter()
-                    .any(|current| current["type"] == mark["type"])
-                {
-                    next_marks.push(mark);
-                }
-            }
-            collect_inline_children(node, &next_marks, output);
-        }
-        _ => collect_inline_children(node, marks, output),
-    }
-}
-
-fn collect_text(node: &Handle, output: &mut String) {
-    if let NodeData::Text { contents } = &node.data {
-        output.push_str(&contents.borrow());
-    }
-    for child in node.children.borrow().iter() {
-        collect_text(child, output);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,7 +200,7 @@ mod tests {
                 format!("</{tag}>").repeat(256)
             );
             assert!(
-                html_to_document(&source)
+                html_to_markdown(&source)
                     .unwrap_err()
                     .contains("nested too deeply"),
                 "{tag}"
@@ -349,17 +211,87 @@ mod tests {
     #[test]
     fn import_rejects_excessive_nodes() {
         let source = "<br>".repeat(MAX_HTML_NODES + 1);
-        assert!(html_to_document(&source)
+        assert!(html_to_markdown(&source)
             .unwrap_err()
             .contains("too many nodes"));
     }
 
     #[test]
     fn repeated_inline_marks_are_normalized() {
-        let document = html_to_document("<p><strong><b>bold</b></strong></p>").unwrap();
-        assert_eq!(
-            document["content"][0]["content"][0]["marks"],
-            json!([{"type":"bold"}])
-        );
+        let source = html_to_markdown("<p><strong><b>bold</b></strong></p>").unwrap();
+        assert!(super::super::render_markdown(&source)
+            .unwrap()
+            .html
+            .contains("<strong>bold</strong>"));
+    }
+    use super::super::render_markdown;
+    proptest::proptest! {
+        #[test]
+        fn arbitrary_import_never_bypasses_markdown_validation(input in ".{0,4096}") {
+            if let Ok(md)=html_to_markdown(&input) {
+                if let Ok(output)=render_markdown(&md) {
+                    proptest::prop_assert!(!output.html.contains("<script"));
+                }
+            }
+        }
+    }
+    #[test]
+    fn import_shared_examples() {
+        let examples: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../../web/e2e/rich-text-fixtures.json")).unwrap();
+        for case in examples {
+            let source = html_to_markdown(case["html"].as_str().unwrap()).unwrap();
+            let html = render_markdown(&source).unwrap().html;
+            assert!(
+                html.contains(case["expected"].as_str().unwrap()),
+                "{source} -> {html}"
+            );
+        }
+    }
+    #[test]
+    fn html_import_produces_portable_markdown() {
+        let html = "<h1>Episode title</h1><p><strong>INT. LAB - NIGHT</strong></p><p style=\"text-align:center\"><em>Quietly</em><br>We should go.</p><ol start=\"0\"><li><p>First beat</p></li></ol>";
+        let document = html_to_markdown(html).unwrap();
+        let output = document;
+        assert!(output.contains("# Episode title"), "{output}");
+        assert!(output.contains("**INT. LAB - NIGHT**"));
+        assert!(!output.contains("align"));
+        assert!(output.contains("0. First beat"));
+        assert!(crate::pastes::render_markdown(&output).is_ok());
+    }
+
+    #[test]
+    fn html_import_excludes_foreign_namespace_mutation_xss() {
+        // Namespace-switching cases from Ammonia's RUSTSEC-2026-0533 fix.
+        // Racebin must never opt these foreign/raw-text elements into its
+        // allowlist, even when sanitizer dependencies change.
+        for input in [
+            "<svg><foreignObject><math><iframe><!--</iframe><img src onerror=alert(1)>",
+            "<math><mi><svg><iframe><!--</iframe><img src onerror=alert(1)>",
+        ] {
+            let document = html_to_markdown(input).unwrap();
+            let output = render_markdown(&document).unwrap().html;
+            for forbidden in ["<svg", "<math", "<iframe", "<img", "onerror="] {
+                assert!(
+                    !output.contains(forbidden),
+                    "unexpected {forbidden}: {output}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn html_import_removes_active_content_and_normalizes_links() {
+        let document = html_to_markdown(
+            "<script>alert(1)</script><p onclick=\"bad()\"><a href=\"javascript:alert(2)\">bad</a><a href=\"/help\" target=\"popup\" class=\"foreign\">good</a></p>",
+        )
+        .unwrap();
+        let output = render_markdown(&document).unwrap().html;
+        assert!(!output.contains("script"));
+        assert!(!output.contains("onclick"));
+        assert!(!output.contains("javascript:"));
+        assert!(!output.contains("foreign"));
+        assert!(output.contains("href=\"/help\""));
+        assert!(output.contains("noopener noreferrer nofollow"));
     }
 }

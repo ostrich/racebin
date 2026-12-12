@@ -24,8 +24,10 @@ pub struct MarkdownOutput {
 }
 
 pub fn text_to_markdown(text: &str) -> String {
-    text.lines()
+    text.split('\n')
         .map(|line| {
+            let line = line.trim_end_matches('\r');
+            let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
             let ordered_marker_end = line
                 .char_indices()
                 .take_while(|(_, character)| character.is_ascii_digit())
@@ -34,16 +36,16 @@ pub fn text_to_markdown(text: &str) -> String {
                 .filter(|end| {
                     *end > 0
                         && matches!(line.as_bytes().get(*end), Some(b'.' | b')'))
-                        && matches!(line.as_bytes().get(*end + 1), Some(b' ' | b'\t'))
+                        && matches!(line.as_bytes().get(*end + 1), None | Some(b' ' | b'\t'))
                 });
             line.char_indices()
                 .fold(String::new(), |mut escaped, (index, character)| {
-                    if character == ' ' && line[..index].bytes().all(|byte| byte == b' ') {
-                        escaped.push_str("&#32;");
+                    if index < indent {
+                        escaped.push_str(if character == '\t' { "&#9;" } else { "&#32;" });
                         return escaped;
                     }
                     let block_marker =
-                        index == 0 && matches!(character, '#' | '>' | '-' | '+' | '=');
+                        index == 0 && matches!(character, '#' | '>' | '-' | '+' | '=' | ':');
                     let ordered_marker = ordered_marker_end == Some(index);
                     if block_marker
                         || ordered_marker
@@ -62,15 +64,28 @@ pub fn text_to_markdown(text: &str) -> String {
         .join("  \n")
 }
 
-pub fn render_markdown(source: &str) -> Result<MarkdownOutput, String> {
+fn parse_checked<'a>(
+    arena: &'a Arena<'a>,
+    source: &str,
+    options: &Options<'_>,
+) -> Result<&'a AstNode<'a>, String> {
     if source.len() > MAX_SOURCE_BYTES {
         return Err("Markdown content exceeds 2 MiB".into());
     }
-    let arena = Arena::new();
-    let options = options();
-    let root = parse_document(&arena, source, &options);
+    let root = parse_document(arena, source, options);
     let mut count = 0;
     validate_node(root, 0, &mut count)?;
+    Ok(root)
+}
+
+pub(in crate::pastes) fn validate_markdown(source: &str) -> Result<(), String> {
+    parse_checked(&Arena::new(), source, &options()).map(|_| ())
+}
+
+pub fn render_markdown(source: &str) -> Result<MarkdownOutput, String> {
+    let arena = Arena::new();
+    let options = options();
+    let root = parse_checked(&arena, source, &options)?;
     let mut raw_html = String::new();
     format_html(root, &options, &mut raw_html).map_err(|error| error.to_string())?;
     let html = ammonia::Builder::new()
@@ -85,6 +100,7 @@ pub fn render_markdown(source: &str) -> Result<MarkdownOutput, String> {
             "strong",
             "em",
             "s",
+            "del",
             "code",
             "pre",
             "blockquote",
@@ -178,7 +194,7 @@ fn append_plain_text<'a>(node: &'a AstNode<'a>, output: &mut String) {
         NodeValue::Text(text) => output.push_str(text),
         NodeValue::Code(code) => output.push_str(&code.literal),
         NodeValue::CodeBlock(code) => output.push_str(&code.literal),
-        NodeValue::SoftBreak | NodeValue::LineBreak => output.push('\n'),
+        NodeValue::HtmlInline(_) | NodeValue::SoftBreak | NodeValue::LineBreak => output.push('\n'),
         NodeValue::ThematicBreak => output.push_str("---\n"),
         NodeValue::TaskItem(value) => output.push_str(if value.symbol.is_some() {
             "[x] "
@@ -187,8 +203,26 @@ fn append_plain_text<'a>(node: &'a AstNode<'a>, output: &mut String) {
         }),
         _ => {}
     }
-    for child in node.children() {
-        append_plain_text(child, output);
+    if let NodeValue::List(list) = &node.data.borrow().value {
+        let indent = "  ".repeat(
+            node.ancestors()
+                .skip(1)
+                .filter(|ancestor| matches!(ancestor.data.borrow().value, NodeValue::List(_)))
+                .count(),
+        );
+        for (index, child) in node.children().enumerate() {
+            output.push_str(&indent);
+            if list.list_type == comrak::nodes::ListType::Ordered {
+                output.push_str(&format!("{}. ", list.start + index));
+            } else if !matches!(child.data.borrow().value, NodeValue::TaskItem(_)) {
+                output.push_str("- ");
+            }
+            append_plain_text(child, output);
+        }
+    } else {
+        for child in node.children() {
+            append_plain_text(child, output);
+        }
     }
     match node.data.borrow().value {
         NodeValue::TableCell => output.push('\t'),
@@ -224,7 +258,7 @@ mod tests {
         }
 
         #[test]
-        fn text_conversion_preserves_literal_text(source in "[ -~]{0,2000}") {
+        fn text_conversion_preserves_literal_text(source in "[ -~\\t\\nα-ω]{0,2000}") {
             let rendered = render_markdown(&text_to_markdown(&source)).unwrap();
             prop_assert_eq!(normalize_plain_text(&rendered.plain_text), normalize_plain_text(&source));
         }
@@ -251,6 +285,17 @@ mod tests {
     }
 
     #[test]
+    fn text_conversion_does_not_turn_lines_into_tables() {
+        let source = "heading\n:-\nbody";
+        assert_eq!(
+            render_markdown(&text_to_markdown(source))
+                .unwrap()
+                .plain_text,
+            source
+        );
+    }
+
+    #[test]
     fn text_conversion_escapes_named_character_references() {
         let source = "Names such as &Pr; remain literal text";
         let rendered = render_markdown(&text_to_markdown(source)).unwrap();
@@ -270,6 +315,7 @@ mod tests {
         assert!(aligned_table.html.contains("align=\"right\""));
 
         let table_break = render_markdown("| Line |\n| --- |\n| first<br>second |").unwrap();
+        assert_eq!(table_break.plain_text, "Line\nfirst\nsecond");
         assert!(table_break.html.contains("first<br"));
         assert!(table_break.html.contains("second"));
         assert!(render_markdown("text <br class=\"unsafe\"> more").is_err());
@@ -279,7 +325,7 @@ mod tests {
     #[test]
     fn plain_text_projection_preserves_structure_without_spurious_blank_lines() {
         let list = render_markdown("- first\n- second\n\n- [x] done\n- [ ] pending").unwrap();
-        assert_eq!(list.plain_text, "first\nsecond\n[x] done\n[ ] pending");
+        assert_eq!(list.plain_text, "- first\n- second\n[x] done\n[ ] pending");
 
         let table = render_markdown("| A | B |\n| --- | --- |\n| one | two |").unwrap();
         assert_eq!(table.plain_text, "A\tB\none\ttwo");
@@ -301,7 +347,7 @@ mod tests {
         assert!(output.html.contains("Nested multiline<br>\ncontinuation"));
         assert_eq!(
             output.plain_text,
-            "[ ] Parent with formatting\n[x] Nested task\n[ ] Nested multiline\ncontinuation"
+            "[ ] Parent with formatting\n  [x] Nested task\n  [ ] Nested multiline\ncontinuation"
         );
     }
 }

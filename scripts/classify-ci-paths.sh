@@ -75,7 +75,7 @@ classify_path() {
             enable_api
             enable_real_stack
             ;;
-        web/src/navigation/routes.json|web/src/languages.json)
+        web/src/navigation/routes.json|web/src/languages.json|web/e2e/rich-text-fixtures.json)
             enable_backend
             enable_real_stack
             enable_visual

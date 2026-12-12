@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc f49d4036fd272ec8b07f1b8b1ed83731198328100891ed865f655332db644559 # shrinks to source = "&Pr;tT'.#;`X6|&'&M{.'rT{`\\%2_1R&vE>:%d:MJ)~#YS"
+cc dda272ce181a9e161874a731567e2d469da9b7cc8ffba19a1842147322484593 # one-column table delimiter

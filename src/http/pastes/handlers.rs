@@ -612,9 +612,10 @@ pub(crate) async fn convert_paste_content(
         );
     }
     let result = match (&body.source, body.target_format.as_str()) {
-        (BodyInput::Text { content, .. }, "markdown") => Ok(BodyInput::Markdown {
-            content: crate::pastes::text_to_markdown(content),
-        }),
+        (BodyInput::Text { content, .. }, "markdown") => {
+            let content = crate::pastes::text_to_markdown(content);
+            crate::pastes::render_markdown(&content).map(|_| BodyInput::Markdown { content })
+        }
         (BodyInput::Markdown { content }, "text") => {
             crate::pastes::render_markdown(content).map(|rendered| BodyInput::Text {
                 content: rendered.plain_text,

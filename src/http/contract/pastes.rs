@@ -356,10 +356,7 @@ fn body_into_internal(body: Option<BodyInput>) -> Result<(String, String, String
             }
             Ok((content, "text".into(), language))
         }
-        BodyInput::Markdown { content } => {
-            render_markdown(&content)?;
-            Ok((content, "markdown".into(), "plaintext".into()))
-        }
+        BodyInput::Markdown { content } => Ok((content, "markdown".into(), "plaintext".into())),
     }
 }
 

@@ -20,10 +20,11 @@ argon2 = "0.5"
 clap = { version = "4.6", features = ["derive", "env"] }
 env_logger = "0.11"
 futures = "0.3"
-html5ever = "0.39"
+html5ever = "0.40"
+htmd = { version = "0.7", default-features = false, features = ["rcdom"] }
 log = "0.4.21"
 mime_guess = "2.0.4"
-markup5ever_rcdom = "0.39"
+markup5ever_rcdom = "0.40"
 qrcode-generator = "6"
 rand = "0.10"
 rpassword = "7.3"

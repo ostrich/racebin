@@ -1,6 +1,6 @@
 use super::{
     reading::redact_folder,
-    validation::{authorize_owner, normalized_content, validate_input},
+    validation::{authorize_owner, validate_input, validated_content},
     Paste, PasteInput,
 };
 use super::{DomainError, DomainResult, PasteService, Principal};
@@ -32,6 +32,12 @@ impl PasteService {
         input: &PasteInput,
         expected_revision: Option<i64>,
     ) -> DomainResult<Option<Paste>> {
+        let prepared = input
+            .content_kind
+            .as_deref()
+            .zip(input.content.as_deref())
+            .map(|(kind, body)| validated_content(kind, body))
+            .transpose()?;
         let _write_guard = self.storage.lock_writes().await;
         let now = unix_timestamp();
         validate_input(input, now)?;
@@ -57,7 +63,13 @@ impl PasteService {
             .as_deref()
             .unwrap_or(&current.content_kind);
         let requested_content = input.content.as_deref().unwrap_or(&current.content);
-        let content = normalized_content(content_kind, requested_content)?;
+        let content = match prepared {
+            Some(content) => content,
+            None if input.content.is_none() && input.content_kind.is_none() => {
+                current.content.as_str()
+            }
+            None => validated_content(content_kind, requested_content)?,
+        };
         let language = if content_kind == "text" {
             input.language.as_deref().unwrap_or(&current.language)
         } else {
