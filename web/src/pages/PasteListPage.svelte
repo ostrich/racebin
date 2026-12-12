@@ -3,7 +3,6 @@
     createFolder as createFolderRequest,
     deleteFolder as deleteFolderRequest,
     listFolders,
-    listPastes,
     movePastes,
     renameFolder as renameFolderRequest
   } from "../api";
@@ -17,55 +16,29 @@
   import { confirmAction } from "../app/confirmations";
   import { showNotice } from "../app/notices";
   import { createPageLoader } from "../app/pageLoader";
+  import { pasteQuery } from "../app/pasteQuery";
   import { cachedQuery, loadQuery } from "../app/queryCache";
   import { navigate } from "../navigation";
   import type { FolderOverview, Page, Paste, PasteRevisionResponse } from "../types";
   import { setPasteListView, uiPreferences } from "../app/uiPreferences";
 
   let { mine, query }: { mine: boolean; query: URLSearchParams } = $props();
-  function requestPaths(requestedQuery: URLSearchParams): {
-    paste: string;
-    folders: string | null;
-  } {
-    const params = new URLSearchParams(requestedQuery);
-    if (params.has("search")) {
-      params.set("q", params.get("search") ?? "");
-      params.delete("search");
-    }
-    for (const key of ["created_after", "created_before"]) {
-      const value = params.get(key);
-      if (value && Number.isFinite(Number(value))) {
-        params.set(key, new Date(Number(value) * 1000).toISOString());
-      }
-    }
-    params.set("page_size", "50");
-    if (mine) params.set("owner", "me");
-    else params.set("visibility", "public");
-    return { paste: `/pastes?${params}`, folders: mine ? "/folders" : null };
-  }
-
-  function initialState(): {
-    page: Page<Paste> | null;
-    folders: FolderOverview | null;
-    query: URLSearchParams;
-  } {
-    const requestedQuery = new URLSearchParams(query);
-    const paths = requestPaths(requestedQuery);
-    const cachedPage = cachedQuery<Page<Paste>>(paths.paste);
-    const cachedFolders = paths.folders ? cachedQuery<FolderOverview>(paths.folders) : null;
-    const complete = Boolean(cachedPage && (!mine || cachedFolders));
+  function request() {
+    const pastes = pasteQuery(query, mine ? "mine" : "public");
+    const folders = mine ? cachedQuery<FolderOverview>("/folders") : null;
+    const complete = pastes.cached && (!mine || folders);
     return {
-      page: complete ? (cachedPage ?? null) : null,
-      folders: complete ? (cachedFolders ?? null) : null,
-      query: complete ? requestedQuery : new URLSearchParams()
+      pastes,
+      page: complete ? pastes.cached! : null,
+      folders: complete ? (folders ?? null) : null,
+      query: new URLSearchParams(query)
     };
   }
-
-  const initial = initialState();
+  const initial = request();
   let page = $state<Page<Paste> | null>(initial.page);
   let error = $state("");
   let folders = $state<FolderOverview | null>(initial.folders);
-  let appliedQuery = $state(initial.query);
+  let appliedQuery = $state(initial.page ? initial.query : new URLSearchParams());
   let loading = $state(false);
   let reloadToken = $state(0);
   let selected = $state(new Set<string>());
@@ -94,14 +67,12 @@
 
   $effect(() => {
     reloadToken;
-    const requestedQuery = new URLSearchParams(query);
+    const pending = request();
+    const requestedQuery = pending.query;
     loading = true;
-    const paths = requestPaths(requestedQuery);
-    const cachedPage = cachedQuery<Page<Paste>>(paths.paste);
-    const cachedFolders = paths.folders ? cachedQuery<FolderOverview>(paths.folders) : null;
-    if (cachedPage && (!mine || cachedFolders)) {
-      page = cachedPage;
-      folders = cachedFolders ?? null;
+    if (pending.page || pending.pastes.invalid) {
+      page = pending.page;
+      folders = pending.folders;
       appliedQuery = requestedQuery;
       selected = new Set();
       error = "";
@@ -109,8 +80,10 @@
     return pageLoader.load(
       () =>
         Promise.all([
-          loadQuery(paths.paste, () => listPastes(new URLSearchParams(paths.paste.split("?")[1]))),
-          paths.folders ? loadQuery(paths.folders, () => listFolders()) : Promise.resolve(null)
+          pending.pastes.load(),
+          mine && !pending.pastes.invalid
+            ? loadQuery("/folders", listFolders)
+            : Promise.resolve(null)
         ]),
       {
         success: ([result, loadedFolders]) => {

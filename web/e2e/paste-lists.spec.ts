@@ -668,3 +668,17 @@ test("admin row actions fit the content column across sidebar breakpoints", asyn
     expect(layout.overflow, String(width)).toBeLessThanOrEqual(1);
   }
 });
+for (const path of ["/admin/pastes", "/pastes", "/explore"]) {
+  test("invalid paste date can be cleared on " + path, async ({ page }) => {
+    await mockApi(page, true);
+    const requests: string[] = [];
+    page.on("request", (r) => {
+      if (/\/api\/v1\/(admin\/)?pastes\?/.test(r.url())) requests.push(r.url());
+    });
+    await page.goto(path + "?created_after=999999999999999");
+    await expect(page.locator(".filter-chip")).toContainText("Invalid date");
+    expect(requests).toEqual([]);
+    await page.locator(".clear-filters").click();
+    await expect(page.getByRole("link", { name: "JavaScript example" })).toBeVisible();
+  });
+}

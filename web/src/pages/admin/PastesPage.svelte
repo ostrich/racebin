@@ -1,50 +1,25 @@
 <script lang="ts">
   import BulkList from "../../components/BulkList.svelte";
-  import { deletePaste, listAdminPastes } from "../../api";
+  import { deletePaste } from "../../api";
   import AdminLayout from "../../components/AdminLayout.svelte";
   import Pagination from "../../components/Pagination.svelte";
   import PasteFilters from "../../components/PasteFilters.svelte";
   import PasteRows from "../../components/PasteRows.svelte";
   import { showNotice } from "../../app/notices";
   import { createPageLoader } from "../../app/pageLoader";
-  import { cachedQuery, loadQuery } from "../../app/queryCache";
+  import { pasteQuery } from "../../app/pasteQuery";
   import { navigate } from "../../navigation";
   import { appState } from "../../app/state";
   import type { Page, Paste } from "../../types";
 
   let { query }: { query: URLSearchParams } = $props();
-  function pastePath(requestedQuery: URLSearchParams): string {
-    const params = new URLSearchParams(requestedQuery);
-    if (params.has("search")) {
-      params.set("q", params.get("search") ?? "");
-      params.delete("search");
-    }
-    for (const key of ["created_after", "created_before"]) {
-      const value = params.get(key);
-      if (value && Number.isFinite(Number(value))) {
-        params.set(key, new Date(Number(value) * 1000).toISOString());
-      }
-    }
-    params.set("page_size", String($appState.config.max_page_size));
-    return `/admin/pastes?${params}`;
+  function request() {
+    return pasteQuery(query, "admin", $appState.config.max_page_size);
   }
-
-  function initialState(): {
-    page: Page<Paste> | null;
-    query: URLSearchParams;
-  } {
-    const requestedQuery = new URLSearchParams(query);
-    const cachedPage = cachedQuery<Page<Paste>>(pastePath(requestedQuery));
-    const complete = Boolean(cachedPage);
-    return {
-      page: complete ? (cachedPage ?? null) : null,
-      query: complete ? requestedQuery : new URLSearchParams()
-    };
-  }
-
-  const initial = initialState();
-  let page = $state<Page<Paste> | null>(initial.page);
-  let appliedQuery = $state(initial.query);
+  const initial = () => ({ cached: request().cached, query: new URLSearchParams(query) });
+  const first = initial();
+  let page = $state<Page<Paste> | null>(first.cached ?? null);
+  let appliedQuery = $state(first.cached ? first.query : new URLSearchParams());
   let loading = $state(false);
   let error = $state("");
   let ownerNames = $derived(
@@ -61,39 +36,37 @@
     void revision;
     const requestedQuery = new URLSearchParams(query);
     loading = true;
-    const requestedPastePath = pastePath(requestedQuery);
-    const cachedPage = cachedQuery<Page<Paste>>(requestedPastePath);
+    const pending = request();
+    const cachedPage = pending.cached;
+    if (pending.invalid) {
+      page = null;
+      appliedQuery = requestedQuery;
+    }
     if (cachedPage) {
       page = cachedPage;
       appliedQuery = requestedQuery;
       error = "";
     }
-    return pageLoader.load(
-      () =>
-        loadQuery(requestedPastePath, () =>
-          listAdminPastes(new URLSearchParams(requestedPastePath.split("?")[1]))
-        ),
-      {
-        success: (result) => {
-          if (result.page > 1 && !result.items.length) {
-            requestedQuery.set("page", String(Math.max(1, result.total_pages)));
-            void navigate("/admin/pastes?" + requestedQuery, { replace: true });
-            return;
-          }
-          page = result;
-          appliedQuery = requestedQuery;
-          error = "";
-        },
-        failure: (reason) => {
-          const message = reason instanceof Error ? reason.message : "Unable to load pastes";
-          if (!page) error = message;
-          showNotice(message, "error");
-        },
-        settled: () => {
-          loading = false;
+    return pageLoader.load(pending.load, {
+      success: (result) => {
+        if (result.page > 1 && !result.items.length) {
+          requestedQuery.set("page", String(Math.max(1, result.total_pages)));
+          void navigate("/admin/pastes?" + requestedQuery, { replace: true });
+          return;
         }
+        page = result;
+        appliedQuery = requestedQuery;
+        error = "";
+      },
+      failure: (reason) => {
+        const message = reason instanceof Error ? reason.message : "Unable to load pastes";
+        if (!page) error = message;
+        showNotice(message, "error");
+      },
+      settled: () => {
+        loading = false;
       }
-    );
+    });
   });
 
   function pasteRemoved(paste: Paste): void {

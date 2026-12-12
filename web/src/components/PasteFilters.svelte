@@ -1,5 +1,6 @@
 <script lang="ts">
   import { anchoredPopover } from "./anchoredPopover";
+  import { filterDate } from "../app/pasteQuery";
   import OwnerPicker from "./OwnerPicker.svelte";
   import { formatByteSize } from "../format";
   import { availableLanguageOptions } from "../languages";
@@ -67,15 +68,16 @@
   });
 
   function dateValue(value: string | null): string {
-    if (!value || !Number.isFinite(Number(value))) return "";
-    const date = new Date(Number(value) * 1000);
+    const date = filterDate(value);
+    if (!date) return "";
     const part = (number: number) => String(number).padStart(2, "0");
     return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}`;
   }
 
   function shownValue(key: string, value: string): string {
     if (key === "owner_id") return ownerNames?.get(Number(value)) ?? `User #${value}`;
-    if (key === "created_after" || key === "created_before") return dateValue(value);
+    if (key === "created_after" || key === "created_before")
+      return dateValue(value) || "Invalid date";
     if (key === "format")
       return ({ text: "Text", markdown: "Rich text" } as Record<string, string>)[value] ?? value;
     if (key === "language")
