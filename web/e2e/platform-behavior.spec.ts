@@ -89,3 +89,21 @@ test("primary pages reflow with enlarged default text", async ({ page }) => {
     ).toBe(68);
   }
 });
+test("language picker reopens after selection without losing an active filter", async ({
+  page
+}) => {
+  await page.goto("/pastes/new");
+  const field = page.locator("#language-input");
+  await field.fill("js");
+  await field.press("ArrowDown");
+  await field.press("Enter");
+  await expect(field).toHaveValue("javascript");
+  await field.click();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await field.fill("rust");
+  await field.click();
+  await expect(field).toHaveValue("rust");
+  await page.getByRole("option", { name: /Rust/ }).click();
+  await field.click();
+  await expect(page.getByRole("listbox")).toBeVisible();
+});

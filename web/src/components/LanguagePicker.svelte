@@ -121,6 +121,9 @@
           : undefined}
         placeholder="Type or choose"
         onfocus={show}
+        onclick={() => {
+          if (!open) show();
+        }}
         oninput={filter}
         onblur={blur}
         onkeydown={keydown}
