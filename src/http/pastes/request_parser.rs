@@ -116,40 +116,8 @@ pub(super) async fn parse_multipart(
             )
             .await
             .map_err(|error| internal(error.to_string()))?;
-            let mut output = tokio::fs::File::create(staged.path())
-                .await
-                .map_err(|error| internal(error.to_string()))?;
-            let mut size = 0usize;
-            let mut digest = Sha256::new();
-            while let Some(chunk) = field.next().await {
-                let chunk = chunk.map_err(|reason| {
-                    error(
-                        StatusCode::BAD_REQUEST,
-                        "invalid_multipart",
-                        reason.to_string(),
-                    )
-                })?;
-                size = size.saturating_add(chunk.len());
-                total_size = total_size.saturating_add(chunk.len());
-                if size > limit || total_size > limit {
-                    return Err(error(
-                        StatusCode::PAYLOAD_TOO_LARGE,
-                        "attachment_too_large",
-                        "Upload exceeds configured size limit",
-                    ));
-                }
-                digest.update(&chunk);
-                output
-                    .write_all(&chunk)
-                    .await
-                    .map_err(|error| internal(error.to_string()))?;
-            }
-            output
-                .flush()
-                .await
-                .map_err(|error| internal(error.to_string()))?;
-            staged.size_bytes = size as i64;
-            staged.digest = lower_hex(&digest.finalize());
+            stream_upload(&mut field, &mut staged, limit - total_size).await?;
+            total_size += staged.size_bytes as usize;
             files.push(staged);
         } else {
             if !matches!(

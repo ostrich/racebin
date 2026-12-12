@@ -22,7 +22,7 @@ pub struct Database {
     pool: AnyPool,
     kind: DatabaseKind,
     write_lock: Arc<Mutex<()>>,
-    upload_leases: crate::attachment_storage::UploadLeaseRegistry,
+    upload_leases: crate::upload_storage::UploadLeaseRegistry,
     pub data_dir: PathBuf,
 }
 
@@ -55,7 +55,7 @@ impl Database {
             pool,
             kind,
             write_lock: Arc::new(Mutex::new(())),
-            upload_leases: crate::attachment_storage::UploadLeaseRegistry::default(),
+            upload_leases: crate::upload_storage::UploadLeaseRegistry::default(),
             data_dir: data_dir.as_ref().to_path_buf(),
         };
         Ok(repository)
@@ -73,7 +73,7 @@ impl Database {
         self.write_lock.lock().await
     }
 
-    pub(crate) fn upload_leases(&self) -> crate::attachment_storage::UploadLeaseRegistry {
+    pub(crate) fn upload_leases(&self) -> crate::upload_storage::UploadLeaseRegistry {
         self.upload_leases.clone()
     }
 
@@ -224,7 +224,7 @@ impl Database {
                             else {
                                 continue;
                             };
-                            if crate::attachment_storage::old_enough_for_cleanup(&file.path(), now)
+                            if crate::upload_storage::old_enough_for_cleanup(&file.path(), now)
                                 .await
                             {
                                 let _ = tokio::fs::remove_file(file.path()).await;
@@ -246,7 +246,7 @@ impl Database {
                         .await
                         .map_err(|error| error.to_string())?;
                 if paste_exists.is_none() {
-                    if crate::attachment_storage::old_enough_for_cleanup(&entry.path(), now).await {
+                    if crate::upload_storage::old_enough_for_cleanup(&entry.path(), now).await {
                         let _ = tokio::fs::remove_dir_all(entry.path()).await;
                     }
                 } else {
@@ -263,11 +263,8 @@ impl Database {
                             let key = file.file_name().to_string_lossy().into_owned();
                             if file.file_type().await.is_ok_and(|kind| kind.is_file())
                                 && !referenced.contains(&key)
-                                && crate::attachment_storage::old_enough_for_cleanup(
-                                    &file.path(),
-                                    now,
-                                )
-                                .await
+                                && crate::upload_storage::old_enough_for_cleanup(&file.path(), now)
+                                    .await
                             {
                                 let _ = tokio::fs::remove_file(file.path()).await;
                             }

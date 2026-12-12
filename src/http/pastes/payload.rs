@@ -118,4 +118,4 @@ impl FlatCreateRequest {
     }
 }
 
-pub(super) type StagedFile = crate::attachment_storage::StagedUpload;
+pub(super) type StagedFile = crate::upload_storage::StagedUpload;

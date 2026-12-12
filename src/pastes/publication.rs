@@ -2,7 +2,7 @@ use super::{
     CreationOwnership, DomainError, DomainResult, NewAttachment, Paste, PasteCreation, PasteInput,
     PasteService, Principal,
 };
-use crate::attachment_storage::StagedUpload;
+use crate::upload_storage::StagedUpload;
 
 impl PasteService {
     /// Only a pending owner may mutate a creation. A completed retry returns

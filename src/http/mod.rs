@@ -94,3 +94,38 @@ pub fn configure(config: &mut web::ServiceConfig) {
         .service(web::resource("/assets/{path:.*}").route(web::get().to(assets::asset)))
         .default_service(web::route().to(assets::spa));
 }
+
+async fn stream_upload<E: std::fmt::Display>(
+    input: &mut (impl futures::Stream<Item = Result<web::Bytes, E>> + Unpin),
+    staged: &mut crate::upload_storage::StagedUpload,
+    limit: usize,
+) -> Result<(), HttpResponse> {
+    use sha2::{Digest, Sha256};
+    let mut output = tokio::fs::File::create(staged.path())
+        .await
+        .map_err(|e| internal(e.to_string()))?;
+    let mut digest = Sha256::new();
+    let mut size = 0usize;
+    while let Some(chunk) = input.next().await {
+        let chunk =
+            chunk.map_err(|e| error(StatusCode::BAD_REQUEST, "invalid_upload", e.to_string()))?;
+        size = size.saturating_add(chunk.len());
+        if size > limit {
+            return Err(error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "attachment_too_large",
+                "Upload exceeds configured size limit",
+            ));
+        }
+        digest.update(&chunk);
+        output
+            .write_all(&chunk)
+            .await
+            .map_err(|e| internal(e.to_string()))?;
+    }
+    // Tokio writes may still be in flight until flush completes.
+    output.flush().await.map_err(|e| internal(e.to_string()))?;
+    staged.size_bytes = size as i64;
+    staged.digest = crate::crypto::lower_hex(&digest.finalize());
+    Ok(())
+}

@@ -225,7 +225,15 @@ impl StagedUpload {
         leases: UploadLeaseRegistry,
         filename: String,
     ) -> Result<Self, std::io::Error> {
-        let staging = data_dir.join("attachments").join(".staging");
+        Self::stage_in(&data_dir.join("attachments"), leases, filename).await
+    }
+
+    pub(crate) async fn stage_in(
+        root: &Path,
+        leases: UploadLeaseRegistry,
+        filename: String,
+    ) -> std::io::Result<Self> {
+        let staging = root.join(".staging");
         tokio::fs::create_dir_all(&staging).await?;
         let path = staging.join(format!("upload-{}", Uuid::new_v4().simple()));
         let lease = leases.register(path.clone())?;
@@ -245,6 +253,10 @@ impl StagedUpload {
 
     pub(crate) async fn promote(&mut self, data_dir: &Path, paste_id: &str) -> Result<(), String> {
         let destination = attachment_path(data_dir, paste_id, &self.storage_key)?;
+        self.promote_to(destination).await
+    }
+
+    pub(crate) async fn promote_to(&mut self, destination: PathBuf) -> Result<(), String> {
         let UploadState::Staged(lease) = &mut self.state else {
             return Err("Only a staged upload can be promoted".to_string());
         };

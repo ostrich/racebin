@@ -56,7 +56,7 @@ async fn cleanup_never_removes_an_actively_leased_upload() {
     );
     let repository = Database::open(&url, &data_dir).await.unwrap();
     repository.migrate().await.unwrap();
-    let mut upload = crate::attachment_storage::StagedUpload::create(
+    let mut upload = crate::upload_storage::StagedUpload::create(
         &data_dir,
         repository.upload_leases(),
         "active.txt".to_string(),

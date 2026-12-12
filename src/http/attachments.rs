@@ -5,7 +5,7 @@ pub(crate) fn attachment_path(
     paste_id: &str,
     name: &str,
 ) -> Result<PathBuf, String> {
-    crate::attachment_storage::attachment_path(data_dir, paste_id, name)
+    crate::upload_storage::attachment_path(data_dir, paste_id, name)
 }
 
 pub(crate) fn sanitize_upload_filename(value: &str) -> String {
@@ -110,7 +110,7 @@ pub(crate) async fn upload_attachments(
     let Ok(limit) = ARGS.attachment_size_limit_bytes() else {
         return internal("Configured attachment size limit is invalid");
     };
-    let mut staged = Vec::<crate::attachment_storage::StagedUpload>::new();
+    let mut staged = Vec::<crate::upload_storage::StagedUpload>::new();
     let mut total_size = 0usize;
     loop {
         let mut field = match payload.try_next().await {
@@ -149,7 +149,7 @@ pub(crate) async fn upload_attachments(
                 "Every multipart field must contain a filename",
             );
         };
-        let mut upload = match crate::attachment_storage::StagedUpload::create(
+        let mut upload = match crate::upload_storage::StagedUpload::create(
             &services.storage.data_dir,
             services.storage.upload_leases(),
             filename,
@@ -159,40 +159,13 @@ pub(crate) async fn upload_attachments(
             Ok(upload) => upload,
             Err(e) => return internal(e.to_string()),
         };
-        let mut output = match tokio::fs::File::create(upload.path()).await {
-            Ok(file) => file,
-            Err(e) => return internal(e.to_string()),
-        };
-        let mut size = 0usize;
-        while let Some(chunk) = field.next().await {
-            let chunk = match chunk {
-                Ok(chunk) => chunk,
-                Err(e) => {
-                    return error(StatusCode::BAD_REQUEST, "invalid_upload", e.to_string());
-                }
-            };
-            size += chunk.len();
-            total_size = total_size.saturating_add(chunk.len());
-            if size > limit || total_size > limit {
-                return error(
-                    StatusCode::PAYLOAD_TOO_LARGE,
-                    "attachment_too_large",
-                    "Upload exceeds configured size limit",
-                );
-            }
-            if let Err(e) = output.write_all(&chunk).await {
-                return internal(e.to_string());
-            }
+        if let Err(r) = stream_upload(&mut field, &mut upload, limit - total_size).await {
+            return r;
         }
-        // Tokio file writes may still be in flight after write_all returns.
-        // Publication must wait for them, even when promotions run concurrently.
-        if let Err(error) = output.flush().await {
-            return internal(error.to_string());
-        }
-        upload.size_bytes = size as i64;
+        total_size += upload.size_bytes as usize;
         staged.push(upload);
     }
-    if let Err(error) = crate::attachment_storage::StagedUpload::promote_all(
+    if let Err(error) = crate::upload_storage::StagedUpload::promote_all(
         &mut staged,
         &services.storage.data_dir,
         &paste.id,

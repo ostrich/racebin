@@ -1,5 +1,5 @@
 mod app;
-mod attachment_storage;
+mod upload_storage;
 
 pub mod accounts;
 pub mod args;
