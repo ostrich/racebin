@@ -2,6 +2,21 @@ import { describe, expect, it } from "vitest";
 import { normalizeClipboardHtml, recoverMarkdownTableBreaks } from "./pasteNormalization";
 
 describe("rich-text clipboard normalization", () => {
+  it("keeps task labels, including formatting and nested tasks", () => {
+    const normalized = normalizeClipboardHtml(
+      '<ul><li><label><input type="checkbox" checked><b>Done</b></label><ul><li><input type="checkbox">Nested</li></ul></li></ul>'
+    );
+    expect(normalized).toContain("<b>Done</b>");
+    expect(normalized).toContain('data-checked="false"');
+  });
+  it("repairs partial breaks inside a single column without moving them past the paragraph", () => {
+    const html =
+      "<table><tr><th>Line</th></tr><tr><td><p><strong>one</strong>two<br>three</p></td></tr></table>";
+    expect(
+      recoverMarkdownTableBreaks(html, "| Line |\n| --- |\n| **one**<br>two<br>three |")
+    ).toContain("<p><strong>one</strong><br>two<br>three</p>");
+  });
+
   it("wraps inline table-cell content without changing its text", () => {
     const html = normalizeClipboardHtml("<table><tr><td>First<br>second</td></tr></table>");
     const document = new DOMParser().parseFromString(html, "text/html");

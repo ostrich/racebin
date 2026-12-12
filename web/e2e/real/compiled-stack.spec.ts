@@ -69,22 +69,37 @@ test("rich-text structures survive visual editing, persistence, and server rende
     "- [x] Complete",
     "- [ ] Pending",
     "",
-    "| Line |",
-    "| --- |",
-    "| first<br>second |"
+    "| Line | Tail |",
+    "| --- | --- |",
+    "| first<br>second | one\\|two |",
+    "",
+    "~~*struck*~~ and ``a`b``",
+    "",
+    "Last"
   ].join("\n");
   await source.fill(markdown);
   await page.getByRole("button", { name: "Visual", exact: true }).click();
   await page.getByRole("button", { name: "Markdown", exact: true }).click();
   await expect(source).toHaveValue(markdown);
+  await page.getByRole("button", { name: "Visual", exact: true }).click();
+  const last = page.locator(".rich-text-editor p").filter({ hasText: "Last" });
+  await last.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" edited");
+  await page.getByRole("button", { name: "Markdown", exact: true }).click();
+  const edited = await source.inputValue();
+  expect(edited).toContain("Last edited");
   await page.getByRole("button", { name: "Create paste" }).click();
 
   await expect(page).toHaveURL(/\/pastes\/[^/]+$/);
   await expect(page.locator(".rich-text-viewer ol")).toHaveAttribute("start", "3");
   await expect(page.locator(".rich-text-viewer input[type=checkbox]")).toHaveCount(2);
   await expect(page.locator(".rich-text-viewer td br")).toHaveCount(1);
+  await expect(page.locator(".rich-text-viewer td").last()).toHaveText("one|two");
+  await expect(page.locator(".rich-text-viewer del")).toHaveText("struck");
+  await expect(page.locator(".rich-text-viewer code")).toHaveText("a`b");
   const pasteId = new URL(page.url()).pathname.split("/").at(-1)!;
   const stored = await page.request.get(`/api/v1/pastes/${pasteId}/source`);
   expect(stored.ok()).toBe(true);
-  expect((await stored.json()).body.content).toBe(markdown);
+  expect((await stored.json()).body.content).toBe(edited);
 });

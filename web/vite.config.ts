@@ -10,8 +10,15 @@ export default defineConfig({
   // RichTextEditor is loaded on demand, so Vite cannot discover these dependencies
   // during its initial source scan. Pre-bundle them to prevent a first-use reload.
   optimizeDeps: {
+    exclude: ["virtual:grammars"],
     include: [
+      "highlight.js/lib/core",
+      "highlight.js/lib/languages/*",
+      "highlightjs-zig",
       "@tiptap/core",
+      "@tiptap/extension-list",
+      "prosemirror-markdown",
+      "marked",
       "@tiptap/extension-table",
       "@tiptap/extension-task-item",
       "@tiptap/extension-task-list",

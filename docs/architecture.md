@@ -330,16 +330,21 @@ The main relational entities are:
 | `audit_events` | Append-only snapshots of sensitive administrative activity |
 
 Rich text is stored as canonical GitHub-Flavored Markdown. Comrak validates it
-and derives sanitized HTML and plain text on demand. Tiptap's ProseMirror model
-exists only while visual editing is active; it is never persisted or exposed as
-the wire contract.
+and derives sanitized HTML and plain text on demand. The visual editor uses Tiptap with a ProseMirror
+schema that limits table cells to paragraphs. The Markdown serializer handles
+GFM tables, task lists, links and fenced code. Focus and selection do not rewrite
+the source. Switching modes retains the editor and undo history until the
+Markdown source changes; a changed source is validated before rebuilding the
+visual document. The editor model is never persisted.
 
-HTML clipboard import limits source size to 2 MiB and checks the parsed tree
-iteratively (at most 64 levels and 100,000 nodes) before sanitization and
-recursive conversion. The sanitized tree is checked again before conversion;
-the resulting document has its own stricter structural validation. Repeated
-inline formatting marks are normalized rather than accumulated. Legacy document
-validation checks shape and depth before recursively serializing the value.
+The browser imports clipboard HTML through Tiptap, using matching Markdown
+clipboard text to recover missing table breaks only when the cell text agrees.
+For the HTTP API, HTML input is limited to 2 MiB and checked iteratively before
+and after Ammonia sanitization (64 levels, 100,000 nodes). htmd converts it
+directly to Markdown with handlers for task checkboxes, strikethrough,
+zero-based numbering, and breaks inside cells. The same Markdown validation
+applies as for authored source. Only legacy database migration reads stored
+ProseMirror JSON.
 
 Foreign keys implement ownership cleanup where possible. A deleted user
 leaves their pastes intact with a null owner, while their sessions and

@@ -254,6 +254,13 @@ The harness uses `${TMPDIR:-/tmp}/racebin-real-stack-playwright`, removes it on
 teardown, and never opens the configured development or production database.
 Do not run an unrelated service on its test port (`127.0.0.1:4174`).
 
+HTML import examples in `web/e2e/rich-text-fixtures.json` exercise both the
+Rust importer and the visual editor. The compiled-stack test edits an unrelated
+paragraph before saving, then checks both the persisted source and server HTML.
+The opt-in performance suite also reports visual editor open and single-edit
+times for 100, 1,000 and 3,000 formatted paragraphs. These are diagnostics, not
+CI timing thresholds.
+
 ## PostgreSQL tests
 
 Create a dedicated disposable PostgreSQL database and set:

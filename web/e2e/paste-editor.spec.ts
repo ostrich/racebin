@@ -575,7 +575,7 @@ test("rich text switches between visual editing and canonical Markdown source", 
   await page.getByRole("combobox", { name: "Type", exact: true }).selectOption("markdown");
   await page.getByRole("button", { name: "Markdown", exact: true }).click();
   const source = page.getByRole("textbox", { name: "Paste content" });
-  const geometry = await page.locator(".rich-editor-pane").evaluate((pane) => ({
+  const geometry = await page.locator(".rich-editor-pane:visible").evaluate((pane) => ({
     pane: pane.getBoundingClientRect().height,
     editor: pane.querySelector(".code-editor")!.getBoundingClientRect().height
   }));
@@ -790,6 +790,9 @@ test("table cells prevent block structures that canonical Markdown cannot preser
     .click();
   const cell = page.locator(".rich-text-editor th");
   await cell.click();
+  await page.keyboard.press("Control+Alt+c");
+  await page.keyboard.press("Control+Alt+1");
+  await expect(page.locator(".rich-text-editor th :is(pre,h1,ol,ul)")).toHaveCount(0);
   await page.keyboard.type("zxcdsdsaf");
   await expect(page.getByRole("button", { name: "Code block" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Inline code" })).toBeEnabled();
@@ -836,7 +839,8 @@ test("table row editing retains a Markdown-compatible header row", async ({ page
     .getByRole("group", { name: "Edit table" })
     .getByRole("button", { name: "Delete row" })
     .click();
-  await page.locator(".rich-text-editor td").first().click();
+  await expect(page.locator(".rich-text-editor th")).toHaveCount(2);
+  await page.locator(".rich-text-editor th").first().click();
   await page.keyboard.type("value");
   await page.getByRole("button", { name: "Markdown", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Paste content" })).toHaveValue(/value/);
@@ -994,4 +998,36 @@ test("failed edit attachment upload preserves the saved revision and retry state
     .poll(() => uploadHeaders)
     .toEqual(['"paste-sample-paste-2"', '"paste-sample-paste-2"']);
   expect(patchHeaders).toEqual(["*"]);
+});
+
+test("visual focus preserves source and undo survives a read-only Markdown visit", async ({
+  page
+}) => {
+  await mockApi(page, true);
+  await page.goto("/pastes/new");
+  await page.getByRole("combobox", { name: "Type", exact: true }).selectOption("markdown");
+  const visual = page.getByRole("button", { name: "Visual", exact: true });
+  const markdown = page.getByRole("button", { name: "Markdown", exact: true });
+  await markdown.click();
+  const source = page.getByRole("textbox", { name: "Paste content" });
+  const original = "## Heading  \n\n| A | B |\n| --- | --- |\n| a\\|b | end |";
+  await source.fill(original);
+  await markdown.click(); // The active button must not reset the source checkpoint.
+  await visual.click();
+  const title = page.locator(".rich-text-editor h2");
+  await title.click();
+  await markdown.click();
+  await expect(source).toHaveValue(original);
+  await visual.click();
+  await title.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" updated");
+  await markdown.click();
+  await expect(source).toHaveValue(/Heading updated/);
+  expect(await source.inputValue()).toContain("a\\|b | end");
+  await visual.click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(title).toHaveText("Heading");
+  await markdown.click();
+  await expect(source).toHaveValue(original);
 });

@@ -6,7 +6,7 @@
 
   export function ask(targetKind: string, content: string): Promise<boolean> {
     target = targetKind;
-    preview = content.slice(0, 4000);
+    preview = content;
     dialog.showModal();
     return new Promise((answer) => {
       resolve = answer;

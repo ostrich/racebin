@@ -51,6 +51,8 @@
   let content = $state("");
   let markdown = $state("");
   let markdownLanguage = $state("markdown");
+  let visualSource = "";
+  let visualRevision = $state(0);
   let richMode = $state<"visual" | "markdown">("visual");
   let contentKind = $state<ContentKind>("text");
   let folderId = $state("");
@@ -346,7 +348,8 @@
         ensureCurrent();
         const convertedText = converted.body.content;
         conversionState = { phase: "confirming", source, target, original, preview: convertedText };
-        if (convertedText && !(await conversionDialog.ask(target, convertedText))) return;
+        if (original && !(await conversionDialog.ask(target, convertedText))) return;
+        ensureCurrent();
         content = convertedText;
       } else if (target === "markdown") {
         const converted = await convert("text", "markdown");
@@ -360,6 +363,7 @@
           preview: convertedMarkdown
         };
         if (content && !(await conversionDialog.ask(target, convertedMarkdown))) return;
+        ensureCurrent();
         markdown = convertedMarkdown;
       }
       contentKind = target;
@@ -377,6 +381,7 @@
     try {
       await convert("markdown", "markdown");
       if (markdown !== original) throw new Error("Markdown changed during validation. Try again.");
+      if (original !== visualSource) visualRevision += 1;
       richMode = "visual";
     } catch (reason) {
       showNotice(
@@ -569,24 +574,29 @@
                 aria-pressed={richMode === "markdown"}
                 disabled={switching || submitting}
                 onclick={() => {
+                  if (richMode === "markdown") return;
+                  visualSource = markdown;
                   richMode = "markdown";
                 }}>Markdown</button
               >
             </div>
-            <div class:visual={richMode === "visual"} class="rich-editor-pane">
-              {#if richMode === "visual"}
+            <div hidden={richMode !== "visual"} class="rich-editor-pane visual">
+              {#key visualRevision}
                 {#await import("../rich-text/Editor.svelte") then module}
                   {@const RichTextEditor = module.default}
                   <RichTextEditor bind:markdown />
                 {/await}
-              {:else}
+              {/key}
+            </div>
+            {#if richMode === "markdown"}
+              <div class="rich-editor-pane">
                 <CodeEditor
                   bind:value={markdown}
                   bind:language={markdownLanguage}
                   maxLength={$appState.config.max_content_size_bytes}
                 />
-              {/if}
-            </div>
+              </div>
+            {/if}
           {:else}
             <CodeEditor
               bind:value={content}

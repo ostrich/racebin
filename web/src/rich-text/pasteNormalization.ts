@@ -1,3 +1,4 @@
+import { marked, type Tokens, type Token } from "marked";
 import { Extension } from "@tiptap/core";
 import { Fragment, type Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
@@ -57,100 +58,35 @@ function normalizeTaskLists(document: Document): void {
     const list = item.parentElement;
     if (list?.tagName === "UL") list.dataset.type = "taskList";
 
-    checkbox?.closest("label, [contenteditable=false], .task-list-item-checkbox")?.remove();
-    if (checkbox?.isConnected) checkbox.remove();
+    const wrapper = checkbox?.closest("label, [contenteditable=false], .task-list-item-checkbox");
+    checkbox?.remove();
+    if (wrapper && !wrapper.textContent?.trim()) wrapper.remove();
   }
 }
 
 export function normalizeClipboardHtml(html: string): string {
   const document = new DOMParser().parseFromString(html, "text/html");
+  for (const list of document.querySelectorAll<HTMLOListElement>("ol[start]")) {
+    if (list.start < 0 || list.start > 999999999) list.start = 1;
+  }
   normalizeTableCells(document);
   normalizeTaskLists(document);
   return document.body.innerHTML;
 }
 
-function splitMarkdownTableRow(line: string): string[] | null {
-  const trimmed = line.trim();
-  if (!trimmed.includes("|")) return null;
-
-  const cells: string[] = [];
-  let cell = "";
-  let escaped = false;
-  let codeDelimiterLength = 0;
-  for (let index = 0; index < trimmed.length; index += 1) {
-    const character = trimmed[index];
-    if (escaped) {
-      cell += character;
-      escaped = false;
-      continue;
-    }
-    if (character === "\\") {
-      cell += character;
-      escaped = true;
-      continue;
-    }
-    if (character === "`") {
-      let end = index;
-      while (trimmed[end] === "`") end += 1;
-      const length = end - index;
-      if (codeDelimiterLength === 0) codeDelimiterLength = length;
-      else if (codeDelimiterLength === length) codeDelimiterLength = 0;
-      cell += trimmed.slice(index, end);
-      index = end - 1;
-      continue;
-    }
-    if (character === "|" && codeDelimiterLength === 0) {
-      cells.push(cell.trim());
-      cell = "";
-      continue;
-    }
-    cell += character;
-  }
-  cells.push(cell.trim());
-  if (trimmed.startsWith("|")) cells.shift();
-  if (trimmed.endsWith("|") && !trimmed.endsWith("\\|")) cells.pop();
-  return cells.length > 1 ? cells : null;
-}
-
-function markdownTables(text: string): string[][][] {
-  const lines = text.replace(/\r\n?/g, "\n").split("\n");
-  const tables: string[][][] = [];
-  for (let index = 0; index + 1 < lines.length; index += 1) {
-    const header = splitMarkdownTableRow(lines[index]!);
-    const delimiter = splitMarkdownTableRow(lines[index + 1]!);
-    if (
-      !header ||
-      !delimiter ||
-      header.length !== delimiter.length ||
-      !delimiter.every((cell) => /^:?-{3,}:?$/.test(cell))
-    )
-      continue;
-
-    const rows = [header];
-    index += 2;
-    while (index < lines.length) {
-      const row = splitMarkdownTableRow(lines[index]!);
-      if (!row || row.length !== header.length) break;
-      rows.push(row);
-      index += 1;
-    }
-    tables.push(rows);
-    index -= 1;
-  }
-  return tables;
-}
-
-function markdownInlineText(markdown: string, document: Document): string {
-  const withoutMarkup = markdown
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/(`+)(.*?)\1/g, "$2")
-    .replace(/(\*\*|__|~~|\*|_)/g, "")
-    .replace(/\\([\\`*{}\[\]()#+\-.!_|>])/g, "$1")
-    .replace(/<[^>]+>/g, "");
-  const textarea = document.createElement("textarea");
-  textarea.innerHTML = withoutMarkup;
-  return textarea.value;
+// Only recover breaks backed by matching clipboard text. A literal <br>
+// in a code span is content, not evidence of a missing line break.
+function visibleText(tokens: Token[], document: Document): string {
+  return tokens
+    .map((token) => {
+      if (token.type === "html") return /^<br\s*\/?>$/i.test(token.raw) ? "\n" : "";
+      if (token.type === "codespan" || token.type === "escape") return token.text;
+      if ("tokens" in token && token.tokens) return visibleText(token.tokens, document);
+      const textarea = document.createElement("textarea");
+      textarea.innerHTML = token.raw;
+      return textarea.value;
+    })
+    .join("");
 }
 
 function insertBreakAtTextOffset(cell: Element, offset: number, document: Document): boolean {
@@ -171,16 +107,25 @@ function insertBreakAtTextOffset(cell: Element, offset: number, document: Docume
     }
 
     let boundary: Node = node;
-    while (boundary.parentNode && boundary.parentNode !== cell) boundary = boundary.parentNode;
-    if (localOffset === 0) cell.insertBefore(br, boundary);
-    else cell.insertBefore(br, boundary.nextSibling);
+    while (
+      boundary.parentElement &&
+      boundary.parentElement !== cell &&
+      !blockElementNames.has(boundary.parentElement.tagName) &&
+      !(localOffset === 0 ? boundary.previousSibling : boundary.nextSibling)
+    )
+      boundary = boundary.parentElement;
+    boundary.parentNode?.insertBefore(br, localOffset === 0 ? boundary : boundary.nextSibling);
     return true;
   }
   return false;
 }
 
 export function recoverMarkdownTableBreaks(html: string, text: string): string | null {
-  const sourceTables = markdownTables(text);
+  if (!/<br\s*\/?>/i.test(text) || !/<table[\s>]/i.test(html)) return null;
+  const sourceTables = marked
+    .lexer(text, { gfm: true })
+    .filter((token): token is Tokens.Table => token.type === "table")
+    .map((table) => [table.header, ...table.rows]);
   if (!sourceTables.length) return null;
 
   const document = new DOMParser().parseFromString(html, "text/html");
@@ -195,15 +140,30 @@ export function recoverMarkdownTableBreaks(html: string, text: string): string |
 
     for (let cellIndex = 0; cellIndex < cells.length; cellIndex += 1) {
       const cell = cells[cellIndex]!;
-      const segments = sourceCells[cellIndex]!.split(/<br\s*\/?>/i);
-      if (segments.length < 2 || cell.querySelector("br")) continue;
-      const visibleSegments = segments.map((segment) => markdownInlineText(segment, document));
+      const visibleSegments = visibleText(sourceCells[cellIndex]!.tokens, document).split("\n");
+      if (visibleSegments.length < 2) continue;
       if (visibleSegments.join("") !== cell.textContent) continue;
 
-      const offsets = visibleSegments
-        .slice(0, -1)
-        .map((_, index) => visibleSegments.slice(0, index + 1).join("").length);
-      for (const offset of offsets.reverse()) {
+      const existing = new Map<number, number>();
+      let offset = 0;
+      const walker = document.createTreeWalker(
+        cell,
+        NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT
+      );
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.nodeName === "BR") existing.set(offset, (existing.get(offset) ?? 0) + 1);
+        else if (node.nodeType === Node.TEXT_NODE) offset += node.textContent!.length;
+      }
+      const missing: number[] = [];
+      offset = 0;
+      for (const part of visibleSegments.slice(0, -1)) {
+        offset += part.length;
+        const count = existing.get(offset) ?? 0;
+        if (count) existing.set(offset, count - 1);
+        else missing.push(offset);
+      }
+      if (!missing.length || [...existing.values()].some(Boolean)) continue;
+      for (const offset of missing.reverse()) {
         if (!insertBreakAtTextOffset(cell, offset, document)) return null;
       }
       changed = true;

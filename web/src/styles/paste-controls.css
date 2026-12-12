@@ -396,7 +396,7 @@
 .rich-editor-pane {
   min-height: 0;
 }
-.rich-editor-pane.visual {
+.rich-editor-pane.visual:not([hidden]) {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
 }

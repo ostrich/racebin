@@ -60,3 +60,46 @@ test("large-paste editor responsiveness @performance", async ({ page }, testInfo
     await page.context().close();
   }
 });
+
+test("large Markdown visual edit @performance", async ({ page }, testInfo) => {
+  test.skip(!process.env.RACEBIN_PERFORMANCE, "Opt in with RACEBIN_PERFORMANCE=1");
+  test.setTimeout(120_000);
+  await mockApi(page, true);
+  await page.goto("/pastes/new");
+  await page.getByRole("combobox", { name: "Type", exact: true }).selectOption("markdown");
+  const visual = page.getByRole("button", { name: "Visual", exact: true });
+  const markdown = page.getByRole("button", { name: "Markdown", exact: true });
+  const source = page.getByRole("textbox", { name: "Paste content", exact: true });
+  const measurements = [];
+  for (const paragraphs of [100, 1000, 3000]) {
+    await markdown.click();
+    const doc = "**Speaker**: An *ordinary* line of dialogue.\n\n".repeat(paragraphs) + "Last";
+    await source.evaluate((element, value) => {
+      (element as HTMLTextAreaElement).value = value;
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+    }, doc);
+    const start = performance.now();
+    await visual.click();
+    const last = page.locator(".rich-text-editor p").last();
+    await expect(last).toHaveText("Last", { timeout: 30000 });
+    const opened = performance.now();
+    await last.click();
+    await page.keyboard.press("End");
+    const editing = performance.now();
+    await page.keyboard.type("!");
+    await expect(last).toHaveText("Last!");
+    measurements.push({
+      paragraphs,
+      characters: doc.length,
+      openMs: opened - start,
+      editMs: performance.now() - editing
+    });
+    console.log(measurements.at(-1));
+  }
+  await markdown.click();
+  await expect(source).toHaveValue(/Last!$/);
+  await testInfo.attach("rich-editor-performance.json", {
+    body: JSON.stringify(measurements),
+    contentType: "application/json"
+  });
+});
