@@ -1,6 +1,10 @@
 import manifest from "./routes.json";
 
 export type Route =
+  | { name: "my-uploads" }
+  | { name: "new-upload" }
+  | { name: "upload"; uploadId: string }
+  | { name: "admin-uploads" }
   | { name: "home" }
   | { name: "explore" }
   | { name: "login" }
@@ -92,6 +96,7 @@ export function routeAccess(route: Route): RouteAccess {
 export const spaRouteSamples = routeDefinitions.map((definition) =>
   definition.path
     .replace(":userId:int", "42")
+    .replace(":uploadId", "example")
     .replace(":pasteId", "example")
     .replace(":token", "token")
 );

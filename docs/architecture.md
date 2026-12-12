@@ -196,6 +196,7 @@ The Rust backend is divided by responsibility:
 | Process and composition | `src/main.rs`, `src/lib.rs`, `src/app.rs`, `src/args.rs` | Minimal executable entry point, reusable library boundary, configuration, server construction, and periodic cleanup |
 | HTTP transport | `src/http/` | Routing, request parsing, authentication extraction, status codes, cookies, uploads, downloads, and response serialization |
 | Paste domain | `src/pastes/` | Paste rules, visibility, ownership, validation, conversion, read limits, folders, attachments, search, and transactional operations |
+| Upload domain | `src/uploads/` | Hosting permissions, quota checks, image processing, ownership, listing, publication and reconciliation |
 | Accounts and credentials | `src/accounts/` | Users, passwords, sessions, invitations, API keys, scopes, administration, and throttling |
 | Instance operations | `src/instance/` | Audit records and runtime settings |
 | Database infrastructure | `src/database/` | Backend selection, connection pooling, migrations, database copy, and shared storage primitives |
@@ -321,6 +322,7 @@ The main relational entities are:
 | `pastes` | Literal text or canonical Markdown, owner, visibility, expiration, revision, and read-limit state |
 | `folders` | Private, flat organizational containers owned by users |
 | `attachments` | Ordered attachment metadata owned by a paste |
+| `uploads` | Standalone images and files owned by an account, with immutable storage keys, editable metadata and retry fingerprints |
 | `idempotency_records` | Expiring create-request results used to make retries safe |
 | `paste_read_receipts` | Expiring replay records for idempotent read requests |
 | `paste_read_grants` | Short-lived capabilities for raw content and attachment downloads after limited reads |
@@ -380,6 +382,28 @@ application rows transactionally, verifies attachment references and row
 counts, and resets PostgreSQL identity sequences before committing.
 
 See [database.md](database.md) for backend selection, backups, and migration.
+
+## Standalone hosting
+
+`src/uploads/` owns immutable originals and editable metadata. It shares
+streaming and path leases with attachments, not paste rows, read grants,
+visibility rules or discovery. The shared quota covers original bytes for
+both hosting kinds. A grant authorizes creation, never access to an existing
+object. Account authority and API-key scopes still apply after revocation.
+
+The server streams into `uploads/.staging`. Image decoding and orientation
+handling for previews run on bounded blocking workers, not request threads.
+The original is never re-encoded. Leased promotion to `uploads/originals`
+and `uploads/thumbnails` precedes publication. The database insert checks
+quota and permissions under the write lock and stores the request fingerprint
+and per-owner retry key with the row. Expiration and deletion revoke database
+access before file cleanup. Reconciliation reclaims aged orphan files without
+touching active leases; a missing thumbnail is rebuilt from the original.
+
+The SPA has separate upload form, viewer and library routes. Administrative
+and personal libraries share a page and filtering contract. The transport
+uses XMLHttpRequest for per-file progress, sharing the same CSRF, session
+recovery, cache invalidation and error handling as fetch requests.
 
 ## Attachment storage
 

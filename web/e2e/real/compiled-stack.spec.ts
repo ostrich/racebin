@@ -2,7 +2,11 @@ import { expect, test } from "@playwright/test";
 import routeManifest from "../../src/navigation/routes.json" with { type: "json" };
 
 const spaRouteSamples = routeManifest.map((route) =>
-  route.path.replace(":userId:int", "42").replace(":pasteId", "example").replace(":token", "token")
+  route.path
+    .replace(":uploadId", "example")
+    .replace(":userId:int", "42")
+    .replace(":pasteId", "example")
+    .replace(":token", "token")
 );
 
 test("the compiled server serves every canonical browser route", async ({ request }) => {
@@ -102,4 +106,97 @@ test("rich-text structures survive visual editing, persistence, and server rende
   const stored = await page.request.get(`/api/v1/pastes/${pasteId}/source`);
   expect(stored.ok()).toBe(true);
   expect((await stored.json()).body.content).toBe(edited);
+});
+
+test("hosting grants, independent uploads and private links survive disabling creation", async ({
+  page,
+  request
+}) => {
+  const client = page.request;
+  const auth = await client.post("/api/v1/session", {
+    data: { username: "test-admin", password: "correct horse battery staple" }
+  });
+  expect(auth.ok()).toBe(true);
+  const { user, csrf_token } = await (await client.get("/api/v1/session")).json();
+  const headers = { "X-CSRF-Token": csrf_token };
+  async function grant(enabled: boolean) {
+    const updated = await client.put("/api/v1/admin/users/" + user.id + "/hosting", {
+      headers,
+      data: { file_hosting: enabled, image_hosting: enabled, upload_quota_bytes: 5368709120 }
+    });
+    expect(updated.status(), await updated.text()).toBe(204);
+  }
+  await grant(true);
+  try {
+    await page.goto("/uploads");
+    await page.locator(".new-menu summary").click();
+    await page
+      .locator(".new-menu")
+      .getByRole("link", { name: "Upload files", exact: true })
+      .click();
+    await page.getByLabel("Choose files").setInputFiles(
+      ["one.txt", "two.txt"].map((name) => ({
+        name,
+        mimeType: "text/plain",
+        buffer: Buffer.from(name)
+      }))
+    );
+    await page.getByRole("button", { name: "Upload", exact: true }).click();
+    const links = page.getByLabel("Share links", { exact: true });
+    await expect(links).toBeVisible();
+    const urls = (await links.inputValue()).split("\n");
+    expect(urls).toHaveLength(2);
+    for (const [i, name] of ["one.txt", "two.txt"].entries()) {
+      const meta = await (
+        await request.get(urls[i]!.replace("/uploads/", "/api/v1/uploads/"))
+      ).json();
+      expect(meta.filename).toBe(name);
+      expect(await (await request.get(meta.direct_url)).text()).toBe(name);
+    }
+    await page.goto("/uploads/new?kind=image");
+    const png = await page.locator("h1").screenshot();
+    await page
+      .getByLabel("Choose files")
+      .setInputFiles({ name: "image.png", mimeType: "image/png", buffer: png });
+    await expect
+      .poll(() =>
+        page.locator(".upload-thumb").evaluate((image: HTMLImageElement) => image.naturalWidth)
+      )
+      .toBeGreaterThan(0);
+    await page.getByRole("button", { name: "Upload", exact: true }).click();
+    await page.getByLabel("Link format").selectOption("Direct link");
+    const direct = await page.getByLabel("Share link", { exact: true }).inputValue();
+    expect((await (await request.get(direct)).body()).equals(png)).toBe(true);
+    await page.goto("/uploads");
+    await page.locator(".upload-card input").first().check();
+    await page
+      .locator(".upload-card input")
+      .last()
+      .click({ modifiers: ["Shift"] });
+    await expect(page.getByRole("button", { name: "Copy all (3)" })).toBeVisible();
+    await page.getByLabel("View", { exact: true }).selectOption("list");
+    await page.reload();
+    await expect(page.getByLabel("View", { exact: true })).toHaveValue("list");
+    await grant(false);
+    await page.goto("/uploads");
+    await expect(page.getByRole("link", { name: "Upload images" })).toHaveCount(0);
+    await page.getByRole("link", { name: /image.png/ }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByLabel("Visibility").selectOption("private");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Private links require sign-in.")).toBeVisible();
+    expect((await request.get(direct)).status()).toBe(404);
+    expect((await client.get(direct)).status()).toBe(200);
+    await page.setViewportSize({ width: 375, height: 790 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      375
+    );
+  } finally {
+    await grant(false);
+    const { items } = await (await client.get("/api/v1/uploads")).json();
+    for (const item of items)
+      await client.delete("/api/v1/uploads/" + item.id, {
+        headers: { ...headers, "If-Match": item.etag }
+      });
+  }
 });

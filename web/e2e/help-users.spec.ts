@@ -49,12 +49,14 @@ test("help navigation aligns with its content and clears the sticky header", asy
   await expect(navigation.getByRole("link")).toHaveText([
     "Site basics",
     "API keys",
+    "Standalone uploads",
     "Command examples",
     "Key privileges"
   ]);
   await expect(page.locator(".help-content > .panel > h2")).toHaveText([
     "Site basics",
     "API keys",
+    "Standalone uploads",
     "Command examples",
     "Key privileges"
   ]);

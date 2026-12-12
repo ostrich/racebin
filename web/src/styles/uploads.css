@@ -1,0 +1,237 @@
+.new-menu {
+  position: relative;
+}
+.new-menu summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  cursor: pointer;
+  padding: var(--space-2);
+  font-weight: 600;
+  color: var(--color-label);
+  font-size: 14px;
+}
+.new-menu .panel {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  box-shadow: var(--shadow-menu);
+  white-space: nowrap;
+  padding: var(--space-2);
+}
+.new-menu a:hover {
+  background: var(--color-surface-subtle);
+}
+.upload-line,
+.upload-options,
+.upload-links,
+.upload-card,
+.upload-open {
+  display: flex;
+
+  gap: var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.upload-line,
+.upload-options,
+.upload-links,
+.upload-card {
+  flex-wrap: wrap;
+}
+.upload-line,
+.upload-links,
+.upload-card,
+.upload-open {
+  align-items: center;
+}
+.upload-options {
+  align-items: end;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.upload-options .field {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+.upload-options .field:first-child,
+.upload-options .expiration-time-field {
+  flex-basis: 14rem;
+}
+.upload-options input,
+.upload-options select {
+  min-width: 0;
+  width: 100%;
+}
+.upload-line select,
+.upload-links select {
+  width: auto;
+}
+.upload-links input,
+.upload-links textarea,
+.upload-line > input {
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+.upload-links textarea {
+  resize: vertical;
+}
+.upload-drop {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  border: 2px dashed var(--color-control-border);
+  border-radius: var(--radius-sm);
+  text-align: center;
+  padding: var(--space-6);
+  background: var(--color-canvas);
+}
+.upload-drop input {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+.upload-info {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: var(--space-1);
+}
+.upload-info span,
+.upload-drop span {
+  font-size: 14px;
+  color: var(--color-label);
+}
+.upload-library {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+.upload-library.tiles {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+}
+.upload-card {
+  padding: var(--space-3);
+  position: relative;
+}
+.upload-open {
+  flex: 1;
+  flex-wrap: nowrap;
+  text-decoration: none;
+  color: var(--color-heading);
+}
+.upload-open:hover strong {
+  text-decoration: underline;
+}
+.upload-thumb,
+.upload-open img,
+.upload-placeholder {
+  width: 4rem;
+  height: 4rem;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  background: var(--color-canvas);
+}
+.upload-placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--color-muted);
+}
+.tiles .upload-open {
+  display: grid;
+  width: 100%;
+}
+.tiles .upload-open img,
+.tiles .upload-placeholder {
+  width: 100%;
+  height: 10rem;
+}
+.tiles .upload-card {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tiles .upload-card input {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  margin: 0;
+  box-shadow: 0 0 0 3px var(--color-surface);
+}
+.image-stage {
+  overflow: auto;
+  max-height: 70dvh;
+  background: var(--color-canvas);
+}
+.image-stage:fullscreen {
+  max-height: none;
+  display: grid;
+}
+.zoom-image {
+  display: block;
+  cursor: zoom-in;
+  border: 0;
+  padding: 0;
+  margin: auto;
+  background: transparent;
+  max-width: 100%;
+}
+.zoom-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 70dvh;
+  object-fit: contain;
+}
+.image-stage:fullscreen img {
+  max-height: 100dvh;
+}
+.zoom-image.zoom,
+.zoom-image.zoom img {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+@media (max-width: 980px) {
+  .site-header:has(.new-menu) {
+    gap: var(--space-2);
+  }
+  .site-header:has(.new-menu) .primary-nav > a {
+    padding-inline: var(--space-1);
+  }
+  .site-header:has(.new-menu) .session span {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .new-menu .panel {
+    top: auto;
+    bottom: 100%;
+  }
+  .site-header .primary-nav:has([href="/uploads"]) {
+    gap: 0;
+  }
+  .primary-nav:has([href="/uploads"]) > a,
+  .new-menu summary {
+    font-size: 12px;
+    justify-content: center;
+    text-align: center;
+    padding-inline: var(--space-1);
+  }
+  .new-menu svg {
+    display: none;
+  }
+  .upload-links input,
+  .upload-links textarea {
+    flex-basis: 100%;
+    order: -1;
+  }
+  .upload-options .field {
+    flex-basis: 100%;
+  }
+  .upload-drop {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-3);
+  }
+}

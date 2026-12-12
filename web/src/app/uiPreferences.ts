@@ -24,6 +24,7 @@ export function initializeUiPreferences(storage: Storage = localStorage): void {
   let pasteListView = defaults.pasteListView;
   let colorTheme = defaults.colorTheme;
   try {
+    uploadView.set(storage.getItem(uploadViewKey) === "list" ? "list" : "grid");
     if (storage.getItem(pasteListViewStorageKey) === "compact") pasteListView = "compact";
     const storedTheme = storage.getItem(colorThemeStorageKey);
     if (storedTheme === "dark" || storedTheme === "light") colorTheme = storedTheme;
@@ -70,5 +71,17 @@ export function setPasteListView(
     storage.setItem(pasteListViewStorageKey, pasteListView);
   } catch {
     // The in-memory preference remains usable when persistence is unavailable.
+  }
+}
+
+type UploadView = "grid" | "list";
+const uploadViewKey = "racebin.uploadView";
+export const uploadView = writable<UploadView>("grid");
+export function setUploadView(view: UploadView) {
+  uploadView.set(view);
+  try {
+    localStorage.setItem(uploadViewKey, view);
+  } catch {
+    /* Session-only preference. */
   }
 }

@@ -15,7 +15,10 @@ create stays manageable from your account.
 - Move between plain text and rich text with a conversion preview.
 - Add multiple files, download them individually, or bundle a paste and its
   attachments as a ZIP archive.
-- Choose public, unlisted, or private visibility.
+- Choose public, unlisted, or private visibility for pastes.
+- Host standalone images and downloadable files in **My uploads**. Share an
+  unlisted link or keep it private. Administrators enable these features
+  separately for each account.
 - Set an expiration time or limit how many times a paste can be viewed.
 - Search, edit, and manage your pastes from one account.
 - Organize saved pastes in private folders and move them in bulk.
@@ -71,7 +74,7 @@ users can open Help for API-key setup and installation-specific examples.
 ## Databases
 
 SQLite is the default; PostgreSQL is optional. Startup selects the configured
-backend and applies its migrations. Uploaded attachments remain in the data
+backend and applies its migrations. Attachments and standalone uploads remain in the data
 directory with either backend, so database-only backups are incomplete. See
 the [database guide](docs/database.md) for setup, backup, restore, and the
 transactional SQLite-to-PostgreSQL copy command.

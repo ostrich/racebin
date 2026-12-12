@@ -9,6 +9,7 @@
 @import "./styles/paste-controls.css" layer(components);
 @import "./styles/rich-text.css" layer(components);
 @import "./styles/paste-library.css" layer(components);
+@import "./styles/uploads.css" layer(components);
 @import "./styles/utilities.css" layer(utilities);
 @import "./styles/responsive.css" layer(overrides);
 @import "./styles/print.css" layer(overrides);

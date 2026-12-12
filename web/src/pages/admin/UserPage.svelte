@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { refreshSession } from "../../app/session";
   import { onMount } from "svelte";
   import {
+    setHosting,
     createPasswordReset,
     getAdminUser,
     revokeUserApiKeys,
@@ -31,6 +33,25 @@
   let passwordDialog: PasswordConfirmDialog;
   let canManage = $derived(user?.role === "user" || $appState.session.user?.role === "owner");
 
+  async function saveHosting(event: SubmitEvent) {
+    if (!user || busy) return;
+    const fields = new FormData(event.currentTarget as HTMLFormElement);
+    const id = user.id;
+    busy = true;
+    try {
+      await setHosting(id, {
+        image_hosting: fields.has("images"),
+        file_hosting: fields.has("files"),
+        upload_quota_bytes: Math.round(Number(fields.get("quota")) * 1048576)
+      });
+      showNotice("Hosting permissions saved.");
+      await Promise.all([load(), id === $appState.session.user?.id ? refreshSession() : null]);
+    } catch (e) {
+      showNotice(e instanceof Error ? e.message : "Unable to update hosting", "error");
+    } finally {
+      busy = false;
+    }
+  }
   async function load(): Promise<void> {
     user = await getAdminUser(userId);
     role = user.role === "owner" ? "admin" : user.role;
@@ -270,6 +291,52 @@
             </div>
           </section>
         </div>
+        <form
+          class="panel stack"
+          onsubmit={(event) => {
+            event.preventDefault();
+            void saveHosting(event);
+          }}
+        >
+          <h2>Hosting</h2>
+          <p>{user.upload_count ?? 0} uploads · {formatByteSize(user.upload_bytes ?? 0)} used</p>
+          <div class="settings-grid">
+            <label class="check"
+              ><input
+                type="checkbox"
+                name="images"
+                checked={user.image_hosting}
+                disabled={!canManage}
+              /> Image hosting</label
+            >
+            <label class="check"
+              ><input
+                type="checkbox"
+                name="files"
+                checked={user.file_hosting}
+                disabled={!canManage}
+              /> File hosting</label
+            >
+            <label class="field"
+              ><span>Shared upload quota (MiB)</span><input
+                name="quota"
+                type="number"
+                step="any"
+                min="0"
+                value={(user.upload_quota_bytes ?? 5368709120) / 1048576}
+                required
+                disabled={!canManage}
+              /></label
+            >
+          </div>
+          <p class="muted">
+            Disabling hosting stops new uploads only. Paste attachments are separate.
+          </p>
+          <div class="actions">
+            {#if canManage}<button class="button" disabled={busy}>Save hosting</button>{/if}
+            <Link href={`/admin/uploads?owner_id=${user.id}`}>View uploads</Link>
+          </div>
+        </form>
       </div>
     </div>
   {/if}

@@ -34,6 +34,17 @@
     dark: { next: "light", label: "Dark theme", icon: "moon" },
     light: { next: "auto", label: "Light theme", icon: "sun" }
   };
+  let hosting = $derived($appState.session.user ? $appState.session.hosting : undefined);
+  let createMenu = $state<HTMLDetailsElement>();
+  function closeMenu(event: Event) {
+    if (
+      createMenu &&
+      (!(event.target instanceof Node) ||
+        !createMenu.contains(event.target) ||
+        (event.target instanceof Element && event.target.closest("a")))
+    )
+      createMenu.open = false;
+  }
   let currentTheme = $derived(themes[$uiPreferences.colorTheme]);
   let showBackToTop = $state(false);
 
@@ -59,6 +70,19 @@
   });
 </script>
 
+<svelte:window
+  onclick={closeMenu}
+  onfocusin={(event) => {
+    if (createMenu && event.target instanceof Node && !createMenu.contains(event.target))
+      createMenu.open = false;
+  }}
+  onkeydown={(e) => {
+    if (e.key === "Escape" && createMenu?.open) {
+      createMenu.open = false;
+      createMenu.querySelector("summary")?.focus();
+    }
+  }}
+/>
 <header class="site-header">
   <Link class="brand" href="/">{$appState.config.site_name}</Link>
   {#if !minimal}
@@ -66,7 +90,22 @@
       {#if $appState.config.public_explore_enabled}<Link href="/explore">Explore</Link>{/if}
       {#if $appState.session.user}
         <Link href="/pastes">My pastes</Link>
-        <Link href="/pastes/new"><Icon name="plus" /> New</Link>
+        {#if hosting && (hosting.image_hosting || hosting.file_hosting || hosting.upload_count)}
+          <Link href="/uploads">My uploads</Link>
+        {/if}
+        {#if hosting && (hosting.image_hosting || hosting.file_hosting)}
+          <details class="new-menu" bind:this={createMenu}>
+            <summary><Icon name="plus" /> New ▾</summary>
+            <div class="panel">
+              <Link href="/pastes/new">New paste</Link>
+              {#if hosting.image_hosting}<Link href="/uploads/new?kind=image">Upload images</Link
+                >{/if}
+              {#if hosting.file_hosting}<Link href="/uploads/new?kind=file">Upload files</Link>{/if}
+            </div>
+          </details>
+        {:else}
+          <Link href="/pastes/new"><Icon name="plus" /> New</Link>
+        {/if}
         <Link href="/help">Help</Link>
       {/if}
       {#if $appState.session.user?.role === "admin" || $appState.session.user?.role === "owner"}

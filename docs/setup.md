@@ -308,7 +308,7 @@ Racebin applies forward database migrations during startup. Take a backup first;
 do not assume an older binary can read a schema after a migration.
 
 For SQLite, stop Racebin and back up `database.sqlite` together with the entire
-attachment tree. For PostgreSQL, coordinate a PostgreSQL backup with a backup
+attachment and upload trees. For PostgreSQL, coordinate a PostgreSQL backup with a backup
 of the data directory. See the [database guide](database.md) for consistent
 online-backup cautions, restore steps, and database-copy guidance.
 
@@ -384,3 +384,23 @@ headers from an untrusted upstream.
 - [HTTP API](api.md)
 - [Architecture](architecture.md)
 - [Development and testing](testing.md)
+
+## Standalone hosting
+
+Under **Admin → Users**, select an account and enable image hosting, file
+hosting or both. Both start off even for administrators. The shared quota
+defaults to 5 GiB of originals; 0 prevents new uploads. Disabling a switch
+does not hide or delete existing uploads. Delete unwanted content separately
+under **Admin → Uploads**. The paste attachment switch does not govern hosting.
+
+Under **Site settings**, adjust the defaults of 32 MiB and 40 megapixels per
+image and 2048 MiB per file. Account for multipart overhead in reverse proxy
+limits. Reserve additional disk space for thumbnails and simultaneous staged
+uploads. Route /i/, /t/ and /f/ to Racebin without proxy caching or static
+file serving. Never expose the data directory directly.
+
+JPEG, PNG, GIF and WebP image links deliver the unchanged original, including
+any embedded camera and GPS data. Other formats can be hosted as downloads
+with file hosting. Private links are not intended for embedding. Unlisted
+links are not indexed by Explore, but anyone with a link can redistribute it.
+Changing visibility or deleting an upload cannot revoke copies already saved.

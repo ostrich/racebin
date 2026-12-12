@@ -1,4 +1,13 @@
 [
+  { "name": "my-uploads", "path": "/uploads", "title": "My uploads", "access": "authenticated" },
+  {
+    "name": "new-upload",
+    "path": "/uploads/new",
+    "title": "New upload",
+    "access": "authenticated"
+  },
+  { "name": "upload", "path": "/uploads/:uploadId", "title": "Upload", "access": "public" },
+  { "name": "admin-uploads", "path": "/admin/uploads", "title": "Uploads", "access": "admin" },
   { "name": "home", "path": "/", "title": "Home", "access": "public" },
   { "name": "explore", "path": "/explore", "title": "Explore", "access": "public" },
   { "name": "login", "path": "/login", "title": "Log in", "access": "public" },

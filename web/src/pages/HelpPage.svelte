@@ -49,6 +49,14 @@
       )
     ],
     [
+      "Host an image",
+      command(
+        `curl "${apiBase}/uploads" \\`,
+        `  -H "Authorization: Bearer $RACEBIN_API_KEY" \\`,
+        `  -H "Accept: text/plain" -F kind=image -F file=@photo.jpg`
+      )
+    ],
+    [
       "Upload an attachment",
       command(
         `curl -X POST "${apiBase}/pastes/PASTE_ID/attachments" \\`,
@@ -86,7 +94,7 @@
     <aside class="panel help-index sticky-sidebar" aria-label="Help topics">
       <Link href="#basics">Site basics</Link>
       <Link href="#api-keys">API keys</Link>
-      <Link href="#examples">Command examples</Link>
+      <Link href="#hosting">Standalone uploads</Link><Link href="#examples">Command examples</Link>
       <Link href="#scopes">Key privileges</Link>
     </aside>
     <div class="help-content">
@@ -220,6 +228,23 @@
         <p>
           Send the key with every API request as <code>Authorization: Bearer $RACEBIN_API_KEY</code
           >. Treat it like a password and revoke it from your account if it is exposed.
+        </p>
+      </section>
+      <section class="panel" id="hosting">
+        <h2>Standalone uploads</h2>
+        <p>
+          Image and file hosting are enabled separately by your administrator. Use My uploads for
+          independent links, not paste attachments. Unlisted links can be opened by anyone who has
+          them. Private uploads require sign-in. Images keep their original camera and location
+          metadata.
+        </p>
+        <p>
+          For custom uploaders such as ShareX or Plasma Share Uploader, use a key with <code
+            >upload:write</code
+          >. POST multipart data to <code>{apiBase}/uploads</code> with a binary <code>file</code>
+          field and <code>kind</code> set to <code>image</code> or <code>file</code>. Send the key
+          as an Authorization bearer token. Read <code>direct_url</code> from JSON, or request
+          <code>text/plain</code> for the direct link alone.
         </p>
       </section>
       <section class="panel" id="examples">

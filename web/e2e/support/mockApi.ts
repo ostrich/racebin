@@ -439,6 +439,9 @@ export async function mockApi(
     if (url.pathname === "/api/v1/admin/settings")
       return json(route, {
         site_name: "Racebin",
+        image_limit_mib: 32,
+        file_limit_mib: 2048,
+        image_megapixels: 40,
         home_mode: "standard",
         public_explore_enabled: true,
         invitations_enabled: true,

@@ -12,6 +12,10 @@ const homeLoaders: Record<HomeRouteVariant, PageLoader> = {
 };
 
 const loaders: Record<Exclude<RouteName, "home">, PageLoader> = {
+  "new-upload": () => import("../pages/UploadFormPage.svelte"),
+  "my-uploads": () => import("../pages/UploadsPage.svelte"),
+  "admin-uploads": () => import("../pages/UploadsPage.svelte"),
+  upload: () => import("../pages/UploadPage.svelte"),
   explore: () => import("../pages/PasteListPage.svelte"),
   login: () => import("../pages/LoginPage.svelte"),
   "new-paste": () => import("../pages/PasteFormPage.svelte"),
@@ -79,20 +83,30 @@ export function routeComponentKey(
   homeVariant: HomeRouteVariant = "public"
 ): string {
   const parameter =
-    "pasteId" in route
-      ? route.pasteId
-      : "userId" in route
-        ? route.userId
-        : "token" in route
-          ? route.token
-          : "";
-  const queryIdentity = route.name === "new-paste" ? query.toString() : "";
+    "uploadId" in route
+      ? route.uploadId
+      : "pasteId" in route
+        ? route.pasteId
+        : "userId" in route
+          ? route.userId
+          : "token" in route
+            ? route.token
+            : "";
+  const queryIdentity =
+    route.name === "new-paste" || route.name === "new-upload" ? query.toString() : "";
   const stateIdentity = route.name === "home" ? homeVariant : "";
   return `${route.name}:${parameter}:${queryIdentity}:${stateIdentity}`;
 }
 
 export function routeProps(route: Route, query: URLSearchParams): Record<string, unknown> {
   switch (route.name) {
+    case "upload":
+      return { uploadId: route.uploadId };
+    case "my-uploads":
+    case "admin-uploads":
+      return { query, admin: route.name === "admin-uploads" };
+    case "new-upload":
+      return { query };
     case "explore":
       return { mine: false, query };
     case "my-pastes":

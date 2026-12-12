@@ -172,6 +172,41 @@
               >
             </div>
           </section>
+          <section class="panel settings-section">
+            <div>
+              <h2>Hosted uploads</h2>
+              <p>Enable image and file hosting individually under Users.</p>
+            </div>
+            <div class="settings-grid">
+              <label class="field"
+                ><span>Image size (MiB)</span><input
+                  type="number"
+                  min="1"
+                  max="128"
+                  bind:value={settings.image_limit_mib}
+                  required
+                /></label
+              >
+              <label class="field"
+                ><span>File size (MiB)</span><input
+                  type="number"
+                  min="1"
+                  max="65536"
+                  bind:value={settings.file_limit_mib}
+                  required
+                /></label
+              >
+              <label class="field"
+                ><span>Image resolution (megapixels)</span><input
+                  type="number"
+                  min="1"
+                  max="64"
+                  bind:value={settings.image_megapixels}
+                  required
+                /></label
+              >
+            </div>
+          </section>
         </form>
       {/if}
     </div>
