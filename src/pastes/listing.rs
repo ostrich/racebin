@@ -24,7 +24,21 @@ impl PasteService {
         let search = crate::database::literal_like_pattern(query.search.as_deref().unwrap_or(""));
         let visibility = query.visibility.as_deref();
         let content_kind = query.content_kind.as_deref();
-        let language = query.language.as_deref();
+        // Older pastes may store an alias instead of its canonical identifier.
+        let language = query.language.as_deref().map(|value| {
+            let names = match crate::languages::lookup(value) {
+                Some(entry) => std::iter::once(entry.id.as_str())
+                    .chain(entry.aliases.iter().map(String::as_str))
+                    .collect::<Vec<_>>(),
+                None => vec![value],
+            };
+            serde_json::to_string(&names).expect("language names serialize as strings")
+        });
+        let languages = if self.storage.kind() == crate::database::DatabaseKind::Postgres {
+            "SELECT json_array_elements_text(CAST($8 AS json))"
+        } else {
+            "SELECT value FROM json_each($8)"
+        };
         let has_attachments = query.has_attachments.map(i64::from);
         let expiration = query
             .expiration
@@ -87,7 +101,7 @@ impl PasteService {
                                      WHERE search_owner.id=pastes.owner_id
                                        AND lower(search_owner.username) LIKE lower($6) ESCAPE '\\')))
              AND ($7 IS NULL OR content_kind=$7)
-             AND ($8 IS NULL OR language=$8)
+             AND ($8 IS NULL OR language IN ({languages}))
              AND ($9 IS NULL OR ($9=1 AND EXISTS(SELECT 1 FROM attachments filter_files
                                                  WHERE filter_files.paste_id=pastes.id))
                               OR ($9=0 AND NOT EXISTS(SELECT 1 FROM attachments filter_files
@@ -115,7 +129,7 @@ impl PasteService {
         .bind(now)
         .bind(&search)
         .bind(content_kind)
-        .bind(language)
+        .bind(language.as_deref())
         .bind(has_attachments)
         .bind(query.created_after)
         .bind(query.created_before)
@@ -153,7 +167,7 @@ impl PasteService {
         .bind(now)
         .bind(&search)
         .bind(content_kind)
-        .bind(language)
+        .bind(language.as_deref())
         .bind(has_attachments)
         .bind(query.created_after)
         .bind(query.created_before)

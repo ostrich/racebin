@@ -15,18 +15,17 @@
   let query = $state("");
   let active = $state(-1);
   let options = $derived(availableLanguageOptions($appState.languages));
-  let filtered = $derived(
-    options.filter((language) => {
-      const term = query.trim().toLowerCase();
-      return (
-        !term ||
-        [language.id, language.label, ...(language.aliases ?? [])]
-          .join(" ")
-          .toLowerCase()
-          .includes(term)
-      );
-    })
-  );
+  let filtered = $derived.by(() => {
+    const term = query.trim().toLowerCase();
+    if (!term) return options;
+    const exact = normalizeLanguage(term);
+    const matches = options.filter((language) =>
+      [language.id, language.label, ...(language.aliases ?? [])].some((name) =>
+        name.toLowerCase().includes(term)
+      )
+    );
+    return matches.sort((a, b) => Number(b.id === exact) - Number(a.id === exact));
+  });
   function show(): void {
     if (disabled) return;
     query = "";

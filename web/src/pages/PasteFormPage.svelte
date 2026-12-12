@@ -216,7 +216,9 @@
         ? ""
         : (new URLSearchParams(location.search).get("folder_id") ?? "");
     language =
-      normalizeLanguage(source?.language ?? $appState.config.default_language) ?? "plaintext";
+      normalizeLanguage(source?.language ?? $appState.config.default_language) ??
+      source?.language ??
+      "plaintext";
     visibility = source?.visibility ?? $appState.config.default_visibility;
     originalExpiration = initialExpiration(source, $appState.config.default_expiration_seconds);
     expiresAt = originalExpiration;
@@ -388,7 +390,10 @@
 
   async function submit(): Promise<void> {
     if (submitting || switching) return;
-    const canonicalLanguage = contentKind === "text" ? normalizeLanguage(language) : "plaintext";
+    const canonicalLanguage =
+      contentKind === "text"
+        ? (normalizeLanguage(language) ?? (language === paste?.language ? language : undefined))
+        : "plaintext";
     if (!canonicalLanguage) {
       showNotice("Choose a supported language.", "error");
       return;

@@ -1,0 +1,1 @@
+import{t as e}from"./component-h7Yrs3Ak.js";var t=()=>e(`Vue`,[{begin:/\{\{/,end:/\}\}/,subLanguage:`javascript`}]);export{t as default};

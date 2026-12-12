@@ -546,27 +546,11 @@ pub(crate) fn parse_timestamp(value: &str) -> Result<i64, String> {
 }
 
 pub(crate) fn normalize_language(value: &str) -> Result<String, String> {
-    let value = value.trim().to_ascii_lowercase();
-    let normalized = match value.as_str() {
-        "text" | "txt" | "none" => "plaintext",
-        "js" | "jsx" => "javascript",
-        "ts" | "tsx" => "typescript",
-        "py" => "python",
-        "rb" => "ruby",
-        "rs" => "rust",
-        "sh" | "shell" | "zsh" => "bash",
-        "cs" => "csharp",
-        "md" => "markdown",
-        "html" | "htm" => "html",
-        "yml" => "yaml",
-        "c++" => "cpp",
-        "c#" => "csharp",
-        _ => value.as_str(),
-    };
+    let normalized = crate::languages::canonical(value);
     if normalized.is_empty() || normalized.len() > 64 {
         Err("Language identifier is invalid".into())
     } else {
-        Ok(normalized.to_string())
+        Ok(normalized)
     }
 }
 
@@ -574,6 +558,13 @@ fn detect_language(content: &str) -> &'static str {
     let trimmed = content.trim();
     if trimmed.is_empty() {
         return "plaintext";
+    }
+    if trimmed
+        .lines()
+        .next()
+        .is_some_and(|line| line.trim().eq_ignore_ascii_case("@echo off"))
+    {
+        return "batch";
     }
     if serde_json::from_str::<serde_json::Value>(trimmed).is_ok() {
         return "json";

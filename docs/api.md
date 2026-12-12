@@ -74,7 +74,13 @@ the application shell.
   `RACEBIN_PUBLIC_URL` is configured, it also reports canonical `web_base_url`
   and `api_base_url` values; otherwise those fields are omitted rather than
   inferred from untrusted request headers.
-- `GET /api/v1/languages` lists accepted syntax names and aliases.
+- `GET /api/v1/languages` lists syntax identifiers, display labels and aliases.
+  For example, `bat`, `cmd` and `dos` select `batch` (Windows Batch).
+  Listing by language includes older pastes saved using an alias. Use `bash`
+  or `shell` for a shell script and `console` for a terminal transcript.
+  Unknown identifiers remain valid and display as plain text. Use `plaintext`
+  to disable highlighting. `auto` requests best-effort detection, not a search
+  across the entire catalog; specify uncommon languages explicitly.
 - `GET /healthz` reports whether the process is running.
 - `GET /readyz` reports whether the database is available.
 

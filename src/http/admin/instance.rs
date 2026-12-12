@@ -25,7 +25,7 @@ impl From<crate::instance::settings::InstanceSettings> for InstanceSettingsResou
             attachments_enabled: v.attachments_enabled,
             qr_codes_enabled: v.qr_codes_enabled,
             default_format: v.default_format,
-            default_language: v.default_language,
+            default_language: crate::languages::canonical(&v.default_language),
             default_visibility: v.default_visibility,
             default_expiration_seconds: v.default_expiration_seconds,
         }
@@ -87,7 +87,7 @@ pub(crate) async fn admin_replace_settings(
         attachments_enabled: body.attachments_enabled,
         qr_codes_enabled: body.qr_codes_enabled,
         default_format: body.default_format.clone(),
-        default_language: body.default_language.clone(),
+        default_language: crate::languages::canonical(&body.default_language),
         default_visibility: body.default_visibility.clone(),
         default_expiration_seconds: body.default_expiration_seconds,
         updated_at: current.updated_at,

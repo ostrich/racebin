@@ -9,6 +9,7 @@ pub mod database;
 pub mod domain_error;
 pub mod http;
 pub mod instance;
+mod languages;
 #[doc(hidden)]
 pub mod limits;
 pub mod pastes;

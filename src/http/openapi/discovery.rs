@@ -1,4 +1,5 @@
 use super::*;
+use crate::languages::{Language, LANGUAGES};
 
 #[derive(Serialize, utoipa::ToSchema)]
 struct Capabilities {
@@ -43,111 +44,6 @@ struct ScopeDescription {
     id: &'static str,
     description: &'static str,
 }
-
-#[derive(Serialize, utoipa::ToSchema)]
-struct Language {
-    id: &'static str,
-    label: &'static str,
-    aliases: &'static [&'static str],
-}
-
-const LANGUAGES: &[Language] = &[
-    Language {
-        id: "plaintext",
-        label: "Plain text",
-        aliases: &["text", "txt"],
-    },
-    Language {
-        id: "bash",
-        label: "Bash / Shell",
-        aliases: &["sh", "shell", "zsh"],
-    },
-    Language {
-        id: "c",
-        label: "C",
-        aliases: &[],
-    },
-    Language {
-        id: "cpp",
-        label: "C++",
-        aliases: &["c++"],
-    },
-    Language {
-        id: "csharp",
-        label: "C#",
-        aliases: &["cs", "c#"],
-    },
-    Language {
-        id: "css",
-        label: "CSS",
-        aliases: &[],
-    },
-    Language {
-        id: "go",
-        label: "Go",
-        aliases: &["golang"],
-    },
-    Language {
-        id: "html",
-        label: "HTML",
-        aliases: &["htm"],
-    },
-    Language {
-        id: "java",
-        label: "Java",
-        aliases: &[],
-    },
-    Language {
-        id: "javascript",
-        label: "JavaScript",
-        aliases: &["js", "jsx"],
-    },
-    Language {
-        id: "json",
-        label: "JSON",
-        aliases: &[],
-    },
-    Language {
-        id: "markdown",
-        label: "Markdown",
-        aliases: &["md"],
-    },
-    Language {
-        id: "python",
-        label: "Python",
-        aliases: &["py"],
-    },
-    Language {
-        id: "ruby",
-        label: "Ruby",
-        aliases: &["rb"],
-    },
-    Language {
-        id: "rust",
-        label: "Rust",
-        aliases: &["rs"],
-    },
-    Language {
-        id: "sql",
-        label: "SQL",
-        aliases: &[],
-    },
-    Language {
-        id: "typescript",
-        label: "TypeScript",
-        aliases: &["ts", "tsx"],
-    },
-    Language {
-        id: "xml",
-        label: "XML",
-        aliases: &["svg"],
-    },
-    Language {
-        id: "yaml",
-        label: "YAML",
-        aliases: &["yml"],
-    },
-];
 
 pub(crate) fn configure(config: &mut web::ServiceConfig) {
     config
@@ -203,7 +99,7 @@ pub(super) async fn get_capabilities(services: web::Data<PasteService>) -> impl 
         public_explore_enabled: settings.public_explore_enabled,
         invitations_enabled: settings.invitations_enabled,
         default_format: settings.default_format,
-        default_language: settings.default_language,
+        default_language: crate::languages::canonical(&settings.default_language),
         default_visibility: settings.default_visibility,
         default_expiration_seconds: settings.default_expiration_seconds,
         max_attachment_size_bytes: ARGS
@@ -282,7 +178,7 @@ pub(super) fn canonical_base_urls(
 #[utoipa::path(get, path = "/languages", tag = "discovery", responses((status = 200, description = "Accepted syntax identifiers and aliases", body = [Language])), security(()))]
 #[get("/languages")]
 pub(super) async fn get_languages() -> impl Responder {
-    HttpResponse::Ok().json(LANGUAGES)
+    HttpResponse::Ok().json(&*LANGUAGES)
 }
 
 #[utoipa::path(get, path = "/health", tag = "discovery", responses((status = 204, description = "Process is running")), security(()))]

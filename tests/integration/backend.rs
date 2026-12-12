@@ -616,6 +616,36 @@ pub(super) async fn backend_contract(repo: Database) {
     assert_eq!(excerpt_page.items[0].id, long_excerpt.id);
     assert_eq!(excerpt_page.items[0].content.chars().count(), 500);
 
+    // Previously clients could save raw aliases. Listing by any spelling
+    // must include both those rows and newly canonicalized ones.
+    for identifier in ["bat", "batch"] {
+        services
+            .create_paste(
+                &owner,
+                &PasteInput {
+                    language: Some(identifier.to_owned()),
+                    ..paste_input("batch language fixture", "public")
+                },
+            )
+            .await
+            .unwrap();
+    }
+    for identifier in ["batch", "CMD", "dos"] {
+        let matches = services
+            .list_pastes(
+                &anonymous,
+                &PasteQuery {
+                    language: Some(identifier.to_owned()),
+                    ..PasteQuery::default()
+                },
+                false,
+            )
+            .await
+            .unwrap();
+        assert_eq!(matches.total_items, 2);
+        assert_eq!(matches.items.len(), 2);
+    }
+
     let oldest_created = services
         .create_paste(&owner, &paste_input("sorting fixture oldest", "public"))
         .await

@@ -1,0 +1,1 @@
+var e=e=>({name:`Windows Registry`,case_insensitive:!0,contains:[{scope:`meta`,match:/^(?:Windows Registry Editor Version [\d.]+|REGEDIT4)$/},e.COMMENT(/^[ \t]*;/,/$/),{scope:`section`,match:/^\[[^\n]+\]/},{scope:`keyword`,match:/\b(?:dword|hex(?:\([\da-f]+\))?):/},e.QUOTE_STRING_MODE]});export{e as default};

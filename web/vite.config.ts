@@ -1,8 +1,9 @@
+import { grammarPlugin } from "./grammarPlugin.ts";
 import { defineConfig } from "vitest/config";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [svelte(), grammarPlugin()],
   resolve: {
     conditions: ["browser"]
   },

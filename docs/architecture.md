@@ -531,6 +531,21 @@ Notable browser-side technologies are:
 - **Vitest** with jsdom for unit and component tests; and
 - **Playwright** for browser-level workflows.
 
+The shared syntax catalog is `web/src/languages.json`. Rust embeds it for
+discovery, alias normalization, and list filtering. The API exposes only
+`id`, `label`, and `aliases`. A language's stored ID can differ from its
+Highlight.js grammar (for example, HTML uses XML). The browser applies the same
+catalog to the picker, editor, viewer, printed code, and Markdown fences.
+
+`web/grammarPlugin.ts` generates literal imports at build time from the catalog.
+Entries use the matching Highlight.js grammar unless `grammar` or `module`
+overrides it. Use `requires` for additional lazy sublanguages. Only the
+`autoDetect` set loads with the highlighter; the editor also recognizes the
+Batch prologue `@echo off` and requests its grammar on demand. API detection
+uses lightweight server heuristics. Neither executes a server-side JS engine.
+When adding syntax, check aliases for conflicts, test representative tokens
+and update third-party notices for any new packages.
+
 Large optional features, including rich-text components and uncommon syntax
 grammars, are loaded as separate JavaScript chunks. There is still one
 application deployment: chunking reduces initial browser work rather than

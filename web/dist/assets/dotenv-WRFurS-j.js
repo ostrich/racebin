@@ -1,0 +1,1 @@
+var e=e=>({name:`Environment file`,keywords:`export`,contains:[e.HASH_COMMENT_MODE,{scope:`attr`,match:/[a-zA-Z_]\w*(?=[ \t]*=)/},e.APOS_STRING_MODE,e.QUOTE_STRING_MODE,{scope:`variable`,match:/\$(?:\w+|\{[^}\n]+\})/}]});export{e as default};

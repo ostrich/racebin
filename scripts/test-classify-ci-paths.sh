@@ -66,6 +66,7 @@ assert_profile 'backend domain change' "$backend" src/pastes/creation.rs
 assert_profile 'frontend component change' "$frontend" web/src/pages/PasteView.svelte
 assert_profile 'frontend API client change' "$api_client" web/src/api/pastes.ts
 assert_profile 'shared browser/server route manifest' "$route_manifest" web/src/navigation/routes.json
+assert_profile 'shared language catalog' "$route_manifest" web/src/languages.json
 assert_profile 'HTTP contract change' "$contract" src/http/contract/pastes.rs
 assert_profile 'workflow change' "$full" .github/workflows/ci.yml
 assert_profile 'unknown area defaults to full coverage' "$full" tools/new-checker.rs

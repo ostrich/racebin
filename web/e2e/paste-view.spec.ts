@@ -358,6 +358,21 @@ test("rendered Markdown highlights fenced code with a declared language", async 
   await expect(code.locator(".hljs-number")).toHaveText("42");
 });
 
+test("Windows Batch aliases highlight inside Markdown fences", async ({ page }) => {
+  await mockApi(page, false, {
+    viewPaste: {
+      ...paste,
+      format: "markdown",
+      language: "plaintext",
+      content: "```cmd\necho %1\n```",
+      plain_text: "echo %1",
+      rendered_html: '<pre><code class="language-cmd">echo %1</code></pre>'
+    }
+  });
+  await page.goto("/pastes/sample-paste");
+  await expect(page.locator(".rich-text-viewer .hljs-variable")).toHaveText("%1");
+});
+
 test("Markdown representation changes never render an empty transition frame", async ({ page }) => {
   await mockApi(page, false, {
     viewPaste: {

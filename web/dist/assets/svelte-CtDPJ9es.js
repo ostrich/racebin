@@ -1,0 +1,1 @@
+import{t as e}from"./component-h7Yrs3Ak.js";var t=()=>e(`Svelte`,[{scope:`keyword`,match:/\{[#:/@][a-z]+\b/},{begin:/\{/,end:/\}/,subLanguage:`javascript`}]);export{t as default};

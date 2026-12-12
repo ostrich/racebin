@@ -1,0 +1,1 @@
+var e=e=>({name:`SSH configuration`,case_insensitive:!0,keywords:{literal:`yes no true false`},contains:[e.HASH_COMMENT_MODE,{scope:`keyword`,match:/^[ \t]*(?:Host|Match)\b/},{scope:`attr`,match:/^[ \t]*[a-z]\w*(?=[ \t=])/},e.QUOTE_STRING_MODE,e.NUMBER_MODE]});export{e as default};
