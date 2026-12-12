@@ -702,3 +702,22 @@ test("long pages offer a reduced-motion-aware page-start control", async ({ page
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await expect(backToTop).toBeHidden();
 });
+test("missing highlighting bundle preserves literal source in viewer and editor", async ({
+  page
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await mockApi(page, true);
+  await page.route("**/highlighting.ts*", (route) => route.abort());
+  await page.goto("/pastes/sample-paste");
+  await expect(page.locator(".paste-code code")).toHaveText(paste.content);
+  await page.goto("/pastes/new");
+  const field = page.locator("#language-input");
+  await field.fill("javascript");
+  await field.press("Tab");
+  const source = "<b>literal & visible</b>\nnext";
+  await page.locator(".code-editor textarea").fill(source);
+  await expect(page.locator(".code-editor code")).toHaveText(source);
+  await expect(page.locator(".code-editor code b")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

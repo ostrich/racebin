@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { normalizeLanguage } from "../languages";
+  import { codeRenderer } from "../codePresentation";
 
   let {
     code,
@@ -32,18 +32,6 @@
   let count = $derived(code.split("\n").length);
   let lines = $derived(Array.from({ length: count }, (_, index) => index + 1).join("\n"));
   let width = $derived(`${Math.max(4, String(count).length + 2)}ch`);
-
-  async function highlight(code: string, syntax: string): Promise<{ html: string }> {
-    if ((normalizeLanguage(syntax) ?? "plaintext") === "plaintext") {
-      return {
-        html: code.replace(
-          /[&<>]/g,
-          (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[character]!
-        )
-      };
-    }
-    return (await import("../highlighting")).highlightedCode(code, syntax);
-  }
 
   function updateLineOffsets(): void {
     if (!wrap || !gutter || !highlighted) return;
@@ -86,11 +74,12 @@
     const current = ++printRevision;
     const source = code;
     const sourceLanguage = language;
+    const render = await codeRenderer(sourceLanguage);
     const results = [];
     let deadline = performance.now() + 8;
     for (const line of source.split("\n")) {
       if (current !== printRevision) return;
-      results.push(await highlight(line || " ", sourceLanguage));
+      results.push(await render(line || " "));
       if (performance.now() >= deadline) {
         // A timer yields to input and painting, unlike a resolved Promise.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -117,21 +106,30 @@
 
   $effect(() => {
     wrap;
-    requestAnimationFrame(updateLayout);
+    const frame = requestAnimationFrame(updateLayout);
+    return () => cancelAnimationFrame(frame);
   });
 
   $effect(() => {
     const current = ++revision;
     printRevision += 1;
     printLines = [];
-    void highlight(code, language).then((result) => {
-      if (current !== revision) return;
-      html = result.html;
-      void tick().then(() => {
-        updateLayout();
-        onready?.();
+    const source = code;
+    void codeRenderer(language)
+      .then((render) => render(source))
+      .then((result) => {
+        if (current !== revision) return;
+        html = result.html;
+        void tick().then(() => {
+          if (current !== revision) return;
+          updateLayout();
+          onready?.();
+        });
       });
-    });
+    return () => {
+      revision++;
+      printRevision++;
+    };
   });
 </script>
 

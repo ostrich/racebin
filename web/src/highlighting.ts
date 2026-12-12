@@ -1,3 +1,4 @@
+import { escapeCode } from "./codePresentation";
 import hljs from "highlight.js/lib/core";
 import { common, lazy } from "virtual:grammars";
 import catalog from "./languages.json";
@@ -31,20 +32,13 @@ async function ensureLanguage(language: string): Promise<boolean> {
   }
 }
 
-function escapeHtml(code: string): string {
-  return code.replace(
-    /[&<>]/g,
-    (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[character]!
-  );
-}
-
 export async function highlightedCode(
   code: string,
   language: string
 ): Promise<{ html: string; language?: string; relevance?: number }> {
   const canonicalLanguage = normalizeLanguage(language) ?? "plaintext";
   if (canonicalLanguage === "plaintext" || code.length > MAX_HIGHLIGHT_LENGTH) {
-    return { html: escapeHtml(code) };
+    return { html: escapeCode(code) };
   }
   if (canonicalLanguage === "auto") {
     if (/^\s*@echo off[ \t]*(?:\r?\n|$)/i.test(code)) {
@@ -63,7 +57,7 @@ export async function highlightedCode(
     ? (await Promise.all([grammar, ...entry.requires].map(ensureLanguage))).every(Boolean)
     : await ensureLanguage(grammar);
   if (!ready) {
-    return { html: escapeHtml(code) };
+    return { html: escapeCode(code) };
   }
   return {
     html: hljs.highlight(code, { language: grammar, ignoreIllegals: true }).value,

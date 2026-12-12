@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { codeRenderer } from "../codePresentation";
   import { onMount } from "svelte";
   import { normalizeLanguage } from "../languages";
 
@@ -21,20 +22,10 @@
   let lineNumbers = $derived(Array.from({ length: lineCount }, (_, index) => index + 1).join("\n"));
   let width = $derived(`${Math.max(4, String(lineCount).length + 2)}ch`);
 
-  function escapeCode(code: string): string {
-    return code.replace(
-      /[&<>]/g,
-      (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[character]!
-    );
-  }
-
   async function render(code: string, syntax: string): Promise<void> {
     const current = ++revision;
     const requested = normalizeLanguage(syntax);
-    const result =
-      requested === "plaintext" || !requested
-        ? { html: escapeCode(code), language: undefined }
-        : await (await import("../highlighting")).highlightedCode(code, syntax);
+    const result = await (await codeRenderer(syntax))(code);
     if (current !== revision) return;
     html = `${result.html}\n`;
     if (requested === "auto" && result.language) language = result.language;
@@ -55,7 +46,10 @@
     const observer = new ResizeObserver(syncScroll);
     observer.observe(textarea);
     syncScroll();
-    return () => observer.disconnect();
+    return () => {
+      revision++;
+      observer.disconnect();
+    };
   });
 
   $effect(() => {
