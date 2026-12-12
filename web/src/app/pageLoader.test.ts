@@ -100,18 +100,18 @@ describe("page loader", () => {
     loader.load(request, { success: vi.fn(), failure: vi.fn() });
     expect(request).not.toHaveBeenCalled();
   });
-});
-it("retires a superseded imperative hold without waiting on a hung request", async () => {
-  const loader = createPageLoader(() => {});
-  const hung = deferred<string>();
-  const callbacks = { success: vi.fn(), failure: vi.fn() };
-  loader.load(() => hung.promise, callbacks);
-  loader.load(async () => "latest", callbacks);
-  await vi.waitFor(() => expect(callbacks.success).toHaveBeenCalledWith("latest"));
-  expect(releaseNavigation).toHaveBeenCalledTimes(2);
-  hung.resolve("late");
-  await hung.promise;
-  loader.dispose();
-  expect(callbacks.success).toHaveBeenCalledTimes(1);
-  expect(releaseNavigation).toHaveBeenCalledTimes(2);
+  it("retires a superseded imperative hold without waiting on a hung request", async () => {
+    const loader = createPageLoader(() => {});
+    const hung = deferred<string>();
+    const callbacks = { success: vi.fn(), failure: vi.fn() };
+    loader.load(() => hung.promise, callbacks);
+    loader.load(async () => "latest", callbacks);
+    await vi.waitFor(() => expect(callbacks.success).toHaveBeenCalledWith("latest"));
+    expect(releaseNavigation).toHaveBeenCalledTimes(2);
+    hung.resolve("late");
+    await hung.promise;
+    loader.dispose();
+    expect(callbacks.success).toHaveBeenCalledTimes(1);
+    expect(releaseNavigation).toHaveBeenCalledTimes(2);
+  });
 });
