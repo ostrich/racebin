@@ -124,6 +124,8 @@
   display: none;
 }
 .section-content {
+  container: admin-content / inline-size;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: var(--space-4);
   min-width: 0;

@@ -194,6 +194,9 @@
   .advanced-filter-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+/* Four minimum tracks, three gaps and the row padding require 786px. */
+@container admin-content (width < 786px) {
   .admin-paste-head {
     display: none;
   }
@@ -239,6 +242,8 @@
   .advanced-filter-grid {
     grid-template-columns: 1fr;
   }
+}
+@container admin-content (max-width: 620px) {
   .admin-paste-row {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:

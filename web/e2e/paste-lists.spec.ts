@@ -646,3 +646,25 @@ test("administrative paste columns align and collapse without crowding", async (
     });
   expect(mobile).toEqual({ actionsBelowMetadata: true, rightAligned: true, pageFits: true });
 });
+test("admin row actions fit the content column across sidebar breakpoints", async ({ page }) => {
+  await mockApi(page, true);
+  await page.goto("/admin/pastes");
+  const row = page.locator(".admin-paste-row").first();
+  await expect(row).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390, 800, 801, 900, 901, 1001, 1059, 1060, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const layout = await row.evaluate((el) => {
+      const bounds = el.closest(".section-content")!.getBoundingClientRect();
+      const actions = el.querySelector(".row-actions")!.getBoundingClientRect();
+      const bar = document.querySelector(".paste-filter-toolbar")!;
+      return {
+        right: actions.right,
+        limit: bounds.right,
+        overflow: bar.scrollWidth - bar.clientWidth
+      };
+    });
+    expect(layout.right, String(width)).toBeLessThanOrEqual(layout.limit);
+    expect(layout.overflow, String(width)).toBeLessThanOrEqual(1);
+  }
+});
