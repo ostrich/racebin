@@ -700,3 +700,35 @@ for (const path of ["/admin/pastes", "/pastes", "/explore"]) {
     await expect(page.getByRole("link", { name: "JavaScript example" })).toBeVisible();
   });
 }
+test("out-of-range pages replace history and preserve timestamp filters", async ({ page }) => {
+  const dates: string[] = [];
+  await mockApi(page, true, {
+    pastePage: (url) => {
+      dates.push(url.searchParams.get("created_after")!);
+      return { items: url.searchParams.has("page") ? [] : [paste] };
+    }
+  });
+  await page.goto("/help");
+  await expect(page.getByRole("heading", { name: "Using Racebin" })).toBeVisible();
+  await page.goto("/pastes?page=2&created_after=1970-01-01T00:00:00Z");
+  await expect(page.getByRole("link", { name: paste.title })).toBeVisible();
+  expect(new URL(page.url()).searchParams.has("page")).toBe(false);
+  expect(dates).toEqual(["1970-01-01T00:00:00Z", "1970-01-01T00:00:00Z"]);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/help$/);
+});
+test("rejected clipboard writes provide feedback on paste rows", async ({ page }) => {
+  await mockApi(page, true);
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async () => {
+          throw new DOMException("Denied", "NotAllowedError");
+        }
+      }
+    })
+  );
+  await page.goto("/pastes");
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByRole("status")).toContainText("Could not copy");
+});

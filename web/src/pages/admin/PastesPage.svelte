@@ -15,10 +15,12 @@
 
   let { query }: { query: URLSearchParams } = $props();
   function request() {
-    return pasteQuery(query, "admin", $appState.config.max_page_size);
+    return {
+      ...pasteQuery(query, "admin", $appState.config.max_page_size),
+      query: new URLSearchParams(query)
+    };
   }
-  const initial = () => ({ cached: request().cached, query: new URLSearchParams(query) });
-  const first = initial();
+  const first = request();
   let page = $state<Page<Paste> | null>(first.cached ?? null);
   let appliedQuery = $state(first.cached ? first.query : new URLSearchParams());
   let loading = $state(false);
@@ -35,16 +37,11 @@
 
   $effect(() => {
     void revision;
-    const requestedQuery = new URLSearchParams(query);
     loading = true;
     const pending = request();
-    const cachedPage = pending.cached;
-    if (pending.invalid) {
-      page = null;
-      appliedQuery = requestedQuery;
-    }
-    if (cachedPage) {
-      page = cachedPage;
+    const { cached: cachedPage, query: requestedQuery } = pending;
+    if (pending.invalid || cachedPage) {
+      page = cachedPage ?? null;
       appliedQuery = requestedQuery;
       error = "";
     }

@@ -1,9 +1,9 @@
 <script lang="ts">
   import { copyText } from "../app/clipboard";
-  let feedback = $state("");
 
   import Icon from "./Icon.svelte";
 
+  let feedback = $state("");
   let dialog: HTMLDialogElement;
   let token = $state("");
 

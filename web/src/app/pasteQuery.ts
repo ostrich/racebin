@@ -3,8 +3,14 @@ import type { Page, Paste } from "../types";
 import { cachedQuery, loadQuery } from "./queryCache";
 
 export function filterDate(value: string | null) {
-  if (!value || !/^-?\d+$/.test(value)) return null;
-  const date = new Date(Number(value) * 1000);
+  if (!value) return null;
+  // The UI uses epoch seconds; existing links can also carry API timestamps.
+  const date = /^-?\d+$/.test(value)
+    ? new Date(Number(value) * 1000)
+    : /^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/i.test(value)
+      ? new Date(value)
+      : null;
+  if (!date) return null;
   return date.getUTCFullYear() >= 1 && date.getUTCFullYear() <= 9999 ? date : null;
 }
 
@@ -28,7 +34,8 @@ export function pasteQuery(
         load: () =>
           Promise.reject<Page<Paste>>(new Error("Invalid date filter. Clear or correct the date."))
       };
-    params.set(key, date.toISOString());
+    // Keep RFC 3339 input intact for strict calendar validation on the server.
+    if (!params.get(key)!.includes(":")) params.set(key, date.toISOString());
   }
   params.set("page_size", String(pageSize));
   if (mode === "mine") params.set("owner", "me");

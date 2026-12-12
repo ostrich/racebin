@@ -1,6 +1,5 @@
 <script lang="ts">
   import { copyText } from "../app/clipboard";
-  let feedback = $state("");
   import {
     createInvitation,
     updateInvitationComment,
@@ -11,6 +10,7 @@
   import Icon from "./Icon.svelte";
 
   let { oncreated }: { oncreated?: () => void | Promise<void> } = $props();
+  let feedback = $state("");
   let dialog: HTMLDialogElement;
   let comment = $state("");
   let result = $state<InvitationCreated | null>(null);
