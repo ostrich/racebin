@@ -109,7 +109,7 @@
         <Link href="/help">Help</Link>
       {/if}
       {#if $appState.session.user?.role === "admin" || $appState.session.user?.role === "owner"}
-        <Link href="/admin">Admin</Link>
+        <Link href="/admin/users">Admin</Link>
       {/if}
     </nav>
     <div class="session">

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { deleteAdminApiKey, listAdminApiKeys, updateAdminApiKey } from "../../api";
-  import AdminNav from "../../components/AdminNav.svelte";
+  import AdminLayout from "../../components/AdminLayout.svelte";
   import Icon from "../../components/Icon.svelte";
   import Pagination from "../../components/Pagination.svelte";
   import { confirmAction } from "../../app/confirmations";
@@ -84,82 +84,72 @@
   }
 </script>
 
-<section class="page-layout">
-  <div class="page-heading">
-    <div>
-      <h1>API keys</h1>
+<AdminLayout title="API keys">
+  <form class="list-filter-bar" onsubmit={applySearch}>
+    <label class="field list-filter-search"
+      ><span>Search</span><input
+        type="search"
+        placeholder="Name, owner, prefix, or privilege"
+        bind:value={search}
+      /></label
+    >
+    <button class="button primary" type="submit"><Icon name="search" /> Search</button>
+    <label class="field list-filter-select"
+      ><span>Status</span><select
+        value={query.get("status") ?? ""}
+        onchange={(event) => setFilter("status", event.currentTarget.value)}
+        ><option value="">Any status</option><option value="enabled">Enabled</option><option
+          value="disabled">Disabled</option
+        ></select
+      ></label
+    >
+    <label class="field list-filter-select"
+      ><span>Sort</span><select
+        value={query.get("sort") ?? "created"}
+        onchange={(event) => setFilter("sort", event.currentTarget.value)}
+        ><option value="created">Created</option><option value="name">Name</option><option
+          value="owner">Owner</option
+        ><option value="used">Last used</option></select
+      ></label
+    >
+    <label class="field list-filter-select"
+      ><span>Direction</span><select
+        value={query.get("direction") ?? "desc"}
+        onchange={(event) => setFilter("direction", event.currentTarget.value)}
+        ><option value="desc">Descending</option><option value="asc">Ascending</option></select
+      ></label
+    >
+  </form>
+  {#if error}
+    <section class="empty"><p>{error}</p></section>
+  {:else if page}
+    <p class="result-count">{page.total_items} API keys</p>
+    <div class="panel data-list">
+      {#each page.items as key (key.id)}
+        <article class="data-row">
+          <div>
+            <strong>{key.name}</strong>
+            <small>{ownerName(key)} · <code>{key.token_prefix}</code></small>
+            <div class="badge-group">
+              {#each key.scopes as scope}<span class="badge">{scope}</span>{/each}
+            </div>
+          </div>
+          <div class="row-actions">
+            <button class="button" onclick={() => toggle(key)}
+              >{key.enabled ? "Disable" : "Enable"}</button
+            >
+            <button
+              class="icon-button"
+              title="Delete API key"
+              aria-label="Delete API key"
+              onclick={() => remove(key)}><Icon name="trash-2" /></button
+            >
+          </div>
+        </article>
+      {:else}
+        <div class="empty"><p>No API keys match.</p></div>
+      {/each}
     </div>
-  </div>
-  <div class="section-layout">
-    <AdminNav />
-    <div class="section-content">
-      <form class="list-filter-bar" onsubmit={applySearch}>
-        <label class="field list-filter-search"
-          ><span>Search</span><input
-            type="search"
-            placeholder="Name, owner, prefix, or privilege"
-            bind:value={search}
-          /></label
-        >
-        <button class="button primary" type="submit"><Icon name="search" /> Search</button>
-        <label class="field list-filter-select"
-          ><span>Status</span><select
-            value={query.get("status") ?? ""}
-            onchange={(event) => setFilter("status", event.currentTarget.value)}
-            ><option value="">Any status</option><option value="enabled">Enabled</option><option
-              value="disabled">Disabled</option
-            ></select
-          ></label
-        >
-        <label class="field list-filter-select"
-          ><span>Sort</span><select
-            value={query.get("sort") ?? "created"}
-            onchange={(event) => setFilter("sort", event.currentTarget.value)}
-            ><option value="created">Created</option><option value="name">Name</option><option
-              value="owner">Owner</option
-            ><option value="used">Last used</option></select
-          ></label
-        >
-        <label class="field list-filter-select"
-          ><span>Direction</span><select
-            value={query.get("direction") ?? "desc"}
-            onchange={(event) => setFilter("direction", event.currentTarget.value)}
-            ><option value="desc">Descending</option><option value="asc">Ascending</option></select
-          ></label
-        >
-      </form>
-      {#if error}
-        <section class="empty"><p>{error}</p></section>
-      {:else if page}
-        <p class="result-count">{page.total_items} API keys</p>
-        <div class="panel data-list">
-          {#each page.items as key (key.id)}
-            <article class="data-row">
-              <div>
-                <strong>{key.name}</strong>
-                <small>{ownerName(key)} · <code>{key.token_prefix}</code></small>
-                <div class="badge-group">
-                  {#each key.scopes as scope}<span class="badge">{scope}</span>{/each}
-                </div>
-              </div>
-              <div class="row-actions">
-                <button class="button" onclick={() => toggle(key)}
-                  >{key.enabled ? "Disable" : "Enable"}</button
-                >
-                <button
-                  class="icon-button"
-                  title="Delete API key"
-                  aria-label="Delete API key"
-                  onclick={() => remove(key)}><Icon name="trash-2" /></button
-                >
-              </div>
-            </article>
-          {:else}
-            <div class="empty"><p>No API keys match.</p></div>
-          {/each}
-        </div>
-        <Pagination {page} params={query} />
-      {:else}<p class="muted">Loading API keys…</p>{/if}
-    </div>
-  </div>
-</section>
+    <Pagination {page} params={query} />
+  {:else}<p class="muted">Loading API keys…</p>{/if}
+</AdminLayout>

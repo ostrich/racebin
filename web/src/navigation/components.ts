@@ -24,7 +24,7 @@ const loaders: Record<Exclude<RouteName, "home">, PageLoader> = {
   "edit-paste": () => import("../pages/PasteFormPage.svelte"),
   account: () => import("../pages/AccountPage.svelte"),
   password: () => import("../pages/PasswordPage.svelte"),
-  admin: () => import("../pages/admin/DashboardPage.svelte"),
+  admin: () => import("../pages/admin/UsersPage.svelte"),
   "admin-pastes": () => import("../pages/admin/PastesPage.svelte"),
   "admin-users": () => import("../pages/admin/UsersPage.svelte"),
   "admin-user": () => import("../pages/admin/UserPage.svelte"),
@@ -117,6 +117,7 @@ export function routeProps(route: Route, query: URLSearchParams): Record<string,
       return { pasteId: route.pasteId };
     case "account":
     case "admin-pastes":
+    case "admin":
     case "admin-users":
     case "admin-invitations":
     case "admin-api-keys":

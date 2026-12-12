@@ -1,6 +1,6 @@
 <script lang="ts">
   import { listAdminPastes } from "../../api";
-  import AdminNav from "../../components/AdminNav.svelte";
+  import AdminLayout from "../../components/AdminLayout.svelte";
   import Pagination from "../../components/Pagination.svelte";
   import PasteFilters from "../../components/PasteFilters.svelte";
   import PasteRows from "../../components/PasteRows.svelte";
@@ -107,29 +107,19 @@
   }
 </script>
 
-<section class="page-layout" aria-busy={loading}>
-  <div class="page-heading">
-    <div>
-      <h1>All pastes</h1>
-    </div>
-  </div>
-  <div class="section-layout">
-    <AdminNav />
-    <div class="section-content admin-paste-content">
-      <PasteFilters params={appliedQuery} mode="admin" {ownerNames} />
-      {#if page}
-        <PasteRows
-          items={page.items}
-          context="admin"
-          manage
-          filterable
-          {ownerNames}
-          totalItems={page.total_items}
-          onremoved={pasteRemoved}
-        />
-        <Pagination {page} params={appliedQuery} />
-      {:else if error}<div class="empty compact"><p>{error}</p></div>
-      {:else}<p class="muted">Loading pastes…</p>{/if}
-    </div>
-  </div>
-</section>
+<AdminLayout title="All pastes" loading={loading && !page}>
+  <PasteFilters params={appliedQuery} mode="admin" {ownerNames} />
+  {#if page}
+    <PasteRows
+      items={page.items}
+      context="admin"
+      manage
+      filterable
+      {ownerNames}
+      totalItems={page.total_items}
+      onremoved={pasteRemoved}
+    />
+    <Pagination {page} params={appliedQuery} />
+  {:else if error}<div class="empty compact"><p>{error}</p></div>
+  {:else}<p class="muted">Loading pastes…</p>{/if}
+</AdminLayout>

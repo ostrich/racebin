@@ -35,6 +35,8 @@
     if (user && location.route.name === "login") return "/pastes";
     if (access === "admin" && user?.role !== "admin" && user?.role !== "owner") return "/";
     if (access === "owner" && user?.role !== "owner") return "/admin";
+    if (location.route.name === "admin")
+      return "/admin/users" + (location.query.size ? "?" + location.query : "");
     return null;
   }
 

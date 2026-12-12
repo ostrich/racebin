@@ -226,7 +226,6 @@ export const transferOwnership = (userId: number) =>
   transport<void>("/admin/ownership-transfer", { method: "POST", json: { user_id: userId } });
 export type InstanceSettings = Schema["InstanceSettingsResource"];
 export type { AuditEvent };
-export type AdminSummary = Schema["AdminSummaryResource"];
 export const getInstanceSettings = () =>
   mapped(transport<InstanceSettings>("/admin/settings"), (value) => value);
 export const replaceInstanceSettings = (settings: InstanceSettings) =>
@@ -234,8 +233,7 @@ export const replaceInstanceSettings = (settings: InstanceSettings) =>
     transport<InstanceSettings>("/admin/settings", { method: "PUT", json: settings }),
     (value) => value
   );
-export const getAdminSummary = () =>
-  mapped(transport<AdminSummary>("/admin/summary"), (value) => value);
+
 export const listAuditEvents = (query = new URLSearchParams()) =>
   mapped(
     transport<Schema["AuditEventPage"]>(`/admin/audit-events?${query}`),
