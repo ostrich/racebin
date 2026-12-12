@@ -81,6 +81,8 @@ impl VerifiedUser {
 
 #[derive(Clone, Debug)]
 pub struct AdminUser {
+    pub upload_count: i64,
+    pub upload_bytes: i64,
     pub image_hosting: bool,
     pub file_hosting: bool,
     pub upload_quota_bytes: i64,
@@ -110,6 +112,8 @@ impl<'r> FromRow<'r, AnyRow> for AdminUser {
             password_change_required: row.try_get::<i64, _>("password_change_required")? != 0,
             created_at: row.try_get("created_at")?,
             last_login_at: row.try_get("last_login_at")?,
+            upload_count: row.try_get("upload_count")?,
+            upload_bytes: row.try_get("upload_bytes")?,
             image_hosting: row.try_get::<i64, _>("image_hosting")? != 0,
             file_hosting: row.try_get::<i64, _>("file_hosting")? != 0,
             upload_quota_bytes: row.try_get("upload_quota_bytes")?,

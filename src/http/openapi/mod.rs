@@ -4,6 +4,12 @@ use utoipa::{Modify, OpenApi};
 #[derive(OpenApi)]
 #[openapi(
     paths(
+crate::http::uploads::create_upload,
+crate::http::uploads::get_upload,
+crate::http::uploads::update_upload,
+crate::http::uploads::delete_upload,
+crate::http::uploads::list_uploads,
+crate::http::uploads::admin_uploads,
         crate::http::pastes::list_pastes,
         crate::http::pastes::create_paste,
         crate::http::pastes::get_paste,

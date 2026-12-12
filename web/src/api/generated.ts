@@ -212,6 +212,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List all uploaded files and images */
+        get: operations["admin_uploads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users": {
         parameters: {
             query?: never;
@@ -255,6 +272,23 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["admin_revoke_user_keys"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}/hosting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Replace hosting permissions and quota. Disabling hosting only prevents new uploads. */
+        put: operations["admin_set_hosting"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -648,6 +682,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List owned uploads */
+        get: operations["list_uploads"];
+        put?: never;
+        /** @description One file per request. Multipart uses form fields only. Binary uploads require kind and filename query parameters. Accept text/plain for the direct URL. Idempotency keys are scoped to the owner while the upload exists. */
+        post: operations["create_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/uploads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Unlisted uploads are available by link. Private uploads require ownership or upload:manage. */
+        get: operations["get_upload"];
+        put?: never;
+        post?: never;
+        /** @description Delete the upload and invalidate its links. */
+        delete: operations["delete_upload"];
+        options?: never;
+        head?: never;
+        /** @description Edit title, expiration or visibility without changing file bytes. */
+        patch: operations["update_upload"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -682,8 +753,10 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             enabled: boolean;
+            file_hosting: boolean;
             /** Format: int64 */
             id: number;
+            image_hosting: boolean;
             /** Format: date-time */
             last_login_at?: string | null;
             password_change_required: boolean;
@@ -692,6 +765,12 @@ export interface components {
             role: components["schemas"]["UserRole"];
             /** Format: int64 */
             storage_bytes: number;
+            /** Format: int64 */
+            upload_bytes: number;
+            /** Format: int64 */
+            upload_count: number;
+            /** Format: int64 */
+            upload_quota_bytes: number;
             username: string;
         };
         AnonymousSessionResponse: {
@@ -814,6 +893,7 @@ export interface components {
             /** @enum {boolean} */
             authenticated: true;
             csrf_token: string;
+            hosting: components["schemas"]["Hosting"];
             permissions: string[];
             user: components["schemas"]["UserResource"];
         };
@@ -956,6 +1036,28 @@ export interface components {
             /** Format: int64 */
             paste_count: number;
         };
+        Hosting: {
+            file_hosting: boolean;
+            /** Format: int64 */
+            file_limit_mib: number;
+            image_hosting: boolean;
+            /** Format: int64 */
+            image_limit_mib: number;
+            /** Format: int64 */
+            image_megapixels: number;
+            /** Format: int64 */
+            upload_bytes: number;
+            /** Format: int64 */
+            upload_count: number;
+            /** Format: int64 */
+            upload_quota_bytes: number;
+        };
+        HostingUpdate: {
+            file_hosting: boolean;
+            image_hosting: boolean;
+            /** Format: int64 */
+            upload_quota_bytes: number;
+        };
         InstanceSettingsResource: {
             attachments_enabled: boolean;
             /** Format: int64 */
@@ -963,7 +1065,13 @@ export interface components {
             default_format: string;
             default_language: string;
             default_visibility: string;
+            /** Format: int64 */
+            file_limit_mib?: number | null;
             home_mode: string;
+            /** Format: int64 */
+            image_limit_mib?: number | null;
+            /** Format: int64 */
+            image_megapixels?: number | null;
             invitations_enabled: boolean;
             public_explore_enabled: boolean;
             qr_codes_enabled: boolean;
@@ -1258,6 +1366,7 @@ export interface components {
         };
         SessionCreatedResponse: {
             csrf_token: string;
+            hosting: components["schemas"]["Hosting"];
             permissions: string[];
             user: components["schemas"]["UserResource"];
         };
@@ -1284,6 +1393,58 @@ export interface components {
             title?: string;
             /** @description Replace the visibility. Explicit `null` is invalid; omit this field to leave it unchanged. */
             visibility?: string;
+        };
+        UploadForm: {
+            /** Format: date-time */
+            expires_at?: string | null;
+            file: unknown;
+            /** @description image or file */
+            kind: string;
+            title?: string | null;
+            visibility?: string | null;
+        };
+        UploadPage: {
+            items: components["schemas"]["UploadResource"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        UploadResource: {
+            can_delete: boolean;
+            can_edit: boolean;
+            /** Format: date-time */
+            created_at: string;
+            direct_url: string;
+            download_url: string;
+            etag: string;
+            /** Format: date-time */
+            expires_at?: string | null;
+            filename: string;
+            /** Format: int64 */
+            height?: number | null;
+            id: string;
+            kind: string;
+            media_type: string;
+            /** Format: int64 */
+            owner_id: number;
+            owner_username?: string | null;
+            /** Format: int64 */
+            size_bytes: number;
+            thumbnail_url?: string | null;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+            url: string;
+            visibility: string;
+            /** Format: int64 */
+            width?: number | null;
+        };
+        UploadUpdate: {
+            /**
+             * Format: date-time
+             * @description Omit to retain expiration; null removes it.
+             */
+            expires_at?: string | null;
+            title?: string | null;
+            visibility?: string | null;
         };
         UserResource: {
             /** Format: int64 */
@@ -2394,6 +2555,86 @@ export interface operations {
             };
         };
     };
+    admin_uploads: {
+        parameters: {
+            query?: {
+                q?: string;
+                kind?: string;
+                visibility?: string;
+                expiration?: string;
+                /** @description Only accepted for administrative listings. */
+                owner_id?: number;
+                min_size_bytes?: number;
+                max_size_bytes?: number;
+                created_after?: string;
+                created_before?: string;
+                /** @description newest, oldest, largest, smallest or name. */
+                sort?: "created" | "modified" | "title" | "reads" | "expires" | "size";
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadPage"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication required or invalid bearer key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient permissions or missing CSRF token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found or unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     admin_users: {
         parameters: {
             query?: {
@@ -2638,6 +2879,77 @@ export interface operations {
                 };
             };
             /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    admin_set_hosting: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostingUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication required or invalid bearer key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient permissions or missing CSRF token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found or unavailable */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4697,6 +5009,416 @@ export interface operations {
             };
             /** @description Browser session and CSRF token required */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_uploads: {
+        parameters: {
+            query?: {
+                q?: string;
+                kind?: string;
+                visibility?: string;
+                expiration?: string;
+                /** @description Only accepted for administrative listings. */
+                owner_id?: number;
+                min_size_bytes?: number;
+                max_size_bytes?: number;
+                created_after?: string;
+                created_before?: string;
+                /** @description newest, oldest, largest, smallest or name. */
+                sort?: "created" | "modified" | "title" | "reads" | "expires" | "size";
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadPage"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication required or invalid bearer key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient permissions or missing CSRF token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found or unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_upload: {
+        parameters: {
+            query?: {
+                kind?: string;
+                filename?: string;
+                title?: string;
+                visibility?: string;
+                expires_at?: string;
+            };
+            header?: {
+                "Idempotency-Key"?: string;
+                "X-CSRF-Token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": unknown;
+                "multipart/form-data": components["schemas"]["UploadForm"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    ETag?: string;
+                    "Idempotency-Replayed"?: boolean;
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResource"];
+                    "text/plain": string;
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication required or invalid bearer key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient permissions or missing CSRF token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Quota or idempotency conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upload exceeds the configured limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported media type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Invalid upload or image */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResource"];
+                };
+            };
+            /** @description Authentication required or invalid bearer key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found or unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_upload: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+                "X-CSRF-Token"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required or invalid bearer key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient permissions or missing CSRF token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found or unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Revision changed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description If-Match required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    update_upload: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+                "X-CSRF-Token"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResource"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication required or invalid bearer key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient permissions or missing CSRF token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found or unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Revision changed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description If-Match required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -8,6 +8,11 @@ use crate::domain_error::{DomainError, DomainResult};
 use crate::time::unix_timestamp;
 
 pub const VALID_SCOPES: &[&str] = &[
+    "upload:list",
+    "upload:read",
+    "upload:write",
+    "upload:delete",
+    "upload:manage",
     "paste:read",
     "paste:write",
     "paste:delete",
@@ -21,7 +26,7 @@ pub const VALID_SCOPES: &[&str] = &[
 pub fn administrative_scope(scope: &str) -> bool {
     matches!(
         scope,
-        "paste:manage" | "user:manage" | "invitation:manage" | "api_key:manage"
+        "upload:manage" | "paste:manage" | "user:manage" | "invitation:manage" | "api_key:manage"
     )
 }
 
@@ -223,7 +228,7 @@ pub async fn authenticate(repo: &Database, token: &str) -> DomainResult<Option<A
            AND (k.user_id IS NULL OR (u.enabled=1 AND (
              u.role='admin' OR u.is_owner=1 OR NOT EXISTS (
                SELECT 1 FROM api_key_scopes s WHERE s.api_key_id=k.id
-               AND s.scope IN ('paste:manage','user:manage','invitation:manage','api_key:manage')
+               AND s.scope IN ('paste:manage','upload:manage','user:manage','invitation:manage','api_key:manage')
              )
            ))) ORDER BY scopes.scope",
     )

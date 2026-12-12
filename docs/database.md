@@ -45,7 +45,7 @@ preferable.
 
 PostgreSQL stores relational metadata and authentication records only.
 `RACEBIN_DATA_DIR` is still required because attachments live below
-`<data-dir>/attachments`.
+`<data-dir>/attachments` and hosted files live below `<data-dir>/uploads`.
 
 ## Migrations
 
@@ -65,7 +65,7 @@ schemas.
 
 ## Backup and restore
 
-The relational database and the entire attachment directory are one logical
+The relational database and the attachment and upload directories are one logical
 data set. A usable restore needs matching copies of both.
 
 ### SQLite
@@ -74,7 +74,7 @@ The simplest reliable procedure is:
 
 1. Stop Racebin.
 2. Copy `<data-dir>/database.sqlite` and the complete
-   `<data-dir>/attachments` tree.
+   `<data-dir>/attachments` and `<data-dir>/uploads` trees.
 3. Preserve ownership and private permissions.
 4. Restart Racebin and check `/readyz`.
 
@@ -110,7 +110,7 @@ racebin database copy \
 ```
 
 Stop every Racebin process that can write to the source before running it. The
-same data directory is used before and after the copy; attachment bytes are
+same data directory is used before and after the copy; attachment and hosted upload bytes are
 verified but are not duplicated.
 
 The command:
@@ -119,9 +119,9 @@ The command:
 2. Refuses a destination containing Racebin application rows.
 3. Reads a consistent source transaction.
 4. Verifies that every attachment record references a copied paste and an
-   existing file below `data-dir`.
+   existing file below `data-dir`. Checks each hosted original against its stored size.
 5. Copies users, folders, sessions, password-reset tokens, invitations, API
-   keys and scopes, pastes, and attachment metadata while preserving IDs.
+   keys and scopes, pastes, attachment and upload metadata while preserving IDs.
 6. Resets PostgreSQL identity sequences.
 7. Verifies destination table counts before committing its transaction.
 

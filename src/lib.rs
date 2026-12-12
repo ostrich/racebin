@@ -16,3 +16,5 @@ pub mod pastes;
 pub mod time;
 
 pub use app::run;
+
+mod uploads;

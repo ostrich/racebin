@@ -2,9 +2,30 @@ pub(super) fn refine_component_schemas(openapi: &mut utoipa::openapi::OpenApi) {
     use utoipa::openapi::schema::{AdditionalProperties, AnyOf, OneOf, Schema, SchemaType, Type};
     use utoipa::openapi::RefOr;
 
+    if let Some(binary) = openapi
+        .paths
+        .paths
+        .get_mut("/uploads")
+        .and_then(|path| path.post.as_mut())
+        .and_then(|operation| operation.request_body.as_mut())
+        .and_then(|body| body.content.get_mut("application/octet-stream"))
+    {
+        binary.schema = None;
+    }
+
     let Some(components) = openapi.components.as_mut() else {
         return;
     };
+    if let Some(RefOr::T(Schema::Object(form))) = components.schemas.get_mut("UploadForm") {
+        form.properties.insert(
+            "file".into(),
+            RefOr::T(Schema::Object(
+                utoipa::openapi::ObjectBuilder::new()
+                    .schema_type(SchemaType::AnyValue)
+                    .build(),
+            )),
+        );
+    }
     for name in [
         "CreatePasteRequest",
         "FlatCreateRequest",

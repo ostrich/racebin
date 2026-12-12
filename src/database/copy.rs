@@ -18,7 +18,7 @@ pub async fn copy_database(
     destination.migrate().await?;
     let occupied: i64 = sqlx::query_scalar(
         "SELECT
-          (SELECT count(*) FROM users) +
+          (SELECT count(*) FROM uploads) + (SELECT count(*) FROM users) +
           (SELECT count(*) FROM folders) +
           (SELECT count(*) FROM sessions) +
           (SELECT count(*) FROM password_reset_tokens) +
@@ -112,6 +112,10 @@ pub async fn copy_database(
         }
     }
 
+    let uploads = sqlx::query("SELECT * FROM uploads")
+        .fetch_all(&mut *source_tx)
+        .await
+        .map_err(|e| e.to_string())?;
     let counts = [
         users.len(),
         folders.len(),
@@ -124,6 +128,7 @@ pub async fn copy_database(
         attachments.len(),
         settings.len(),
         audit_events.len(),
+        uploads.len(),
     ];
     let mut tx = destination.pool.begin().await.map_err(|e| e.to_string())?;
     for row in users {
@@ -149,7 +154,9 @@ pub async fn copy_database(
             row.try_get::<Option<i64>, _>("last_login_at")
                 .map_err(|e| e.to_string())?,
         )
-        .bind(row.try_get::<i64,_>("image_hosting").map_err(|e|e.to_string())?).bind(row.try_get::<i64,_>("file_hosting").map_err(|e|e.to_string())?).bind(row.try_get::<i64,_>("upload_quota_bytes").map_err(|e|e.to_string())?)
+        .bind(row.try_get::<i64, _>("image_hosting").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<i64, _>("file_hosting").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<i64, _>("upload_quota_bytes").map_err(|e| e.to_string())?)
         .execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
@@ -416,25 +423,124 @@ pub async fn copy_database(
         .await
         .map_err(|e| e.to_string())?;
     }
+    for row in uploads {
+        let key: String = row.try_get("storage_key").map_err(|e| e.to_string())?;
+        let original =
+            crate::uploads::storage::path(data_dir, &key, false).map_err(|e| e.to_string())?;
+        let size: i64 = row.try_get("size_bytes").map_err(|e| e.to_string())?;
+        if !original
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.len() == size as u64)
+        {
+            return Err(format!("missing or incomplete hosted upload {key}"));
+        }
+        sqlx::query(
+            "INSERT INTO uploads(id,owner_id,kind,filename,title,media_type,size_bytes,
+               storage_key,width,height,visibility,expires_at,created_at,updated_at,
+               revision,request_key,fingerprint)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)",
+        )
+        .bind(row.try_get::<String, _>("id").map_err(|e| e.to_string())?)
+        .bind(
+            row.try_get::<i64, _>("owner_id")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<String, _>("kind")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<String, _>("filename")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<String, _>("title")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<String, _>("media_type")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<i64, _>("size_bytes")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<String, _>("storage_key")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<Option<i64>, _>("width")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<Option<i64>, _>("height")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<String, _>("visibility")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<Option<i64>, _>("expires_at")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<i64, _>("created_at")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<i64, _>("updated_at")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<i64, _>("revision")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<Option<String>, _>("request_key")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<Option<String>, _>("fingerprint")
+                .map_err(|e| e.to_string())?,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    }
     for row in settings {
         sqlx::query("INSERT INTO instance_settings(id,site_name,home_mode,public_explore_enabled,invitations_enabled,attachments_enabled,qr_codes_enabled,default_format,default_language,default_visibility,default_expiration_seconds,updated_at,updated_by_user_id,image_limit_mib,file_limit_mib,image_megapixels) VALUES(1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)")
-            .bind(row.try_get::<String,_>("site_name").map_err(|e|e.to_string())?).bind(row.try_get::<String,_>("home_mode").map_err(|e|e.to_string())?)
-            .bind(row.try_get::<i64,_>("public_explore_enabled").map_err(|e|e.to_string())?).bind(row.try_get::<i64,_>("invitations_enabled").map_err(|e|e.to_string())?)
-            .bind(row.try_get::<i64,_>("attachments_enabled").map_err(|e|e.to_string())?).bind(row.try_get::<i64,_>("qr_codes_enabled").map_err(|e|e.to_string())?)
-            .bind(row.try_get::<String,_>("default_format").map_err(|e|e.to_string())?).bind(row.try_get::<String,_>("default_language").map_err(|e|e.to_string())?)
-            .bind(row.try_get::<String,_>("default_visibility").map_err(|e|e.to_string())?).bind(row.try_get::<Option<i64>,_>("default_expiration_seconds").map_err(|e|e.to_string())?)
-            .bind(row.try_get::<i64,_>("updated_at").map_err(|e|e.to_string())?).bind(row.try_get::<Option<i64>,_>("updated_by_user_id").map_err(|e|e.to_string())?)
-.bind(row.try_get::<i64,_>("image_limit_mib").map_err(|e|e.to_string())?).bind(row.try_get::<i64,_>("file_limit_mib").map_err(|e|e.to_string())?).bind(row.try_get::<i64,_>("image_megapixels").map_err(|e|e.to_string())?)
-            .execute(&mut *tx).await.map_err(|e|e.to_string())?;
+            .bind(row.try_get::<String, _>("site_name").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<String, _>("home_mode").map_err(|e| e.to_string())?)
+            .bind(row.try_get::<i64, _>("public_explore_enabled").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<i64, _>("invitations_enabled").map_err(|e| e.to_string())?)
+            .bind(row.try_get::<i64, _>("attachments_enabled").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<i64, _>("qr_codes_enabled").map_err(|e| e.to_string())?)
+            .bind(row.try_get::<String, _>("default_format").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<String, _>("default_language").map_err(|e| e.to_string())?)
+            .bind(row.try_get::<String, _>("default_visibility").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<Option<i64>, _>("default_expiration_seconds").map_err(|e| e.to_string())?)
+            .bind(row.try_get::<i64, _>("updated_at").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<Option<i64>, _>("updated_by_user_id").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<i64, _>("image_limit_mib").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<i64, _>("file_limit_mib").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<i64, _>("image_megapixels").map_err(|e| e.to_string())?)
+            .execute(&mut *tx).await.map_err(|e| e.to_string())?;
     }
     for row in audit_events {
         sqlx::query("INSERT INTO audit_events(id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)")
-            .bind(row.try_get::<i64,_>("id").map_err(|e|e.to_string())?).bind(row.try_get::<Option<i64>,_>("actor_user_id").map_err(|e|e.to_string())?)
-            .bind(row.try_get::<String,_>("actor_username").map_err(|e|e.to_string())?).bind(row.try_get::<Option<i64>,_>("actor_api_key_id").map_err(|e|e.to_string())?)
-            .bind(row.try_get::<String,_>("action").map_err(|e|e.to_string())?).bind(row.try_get::<String,_>("target_type").map_err(|e|e.to_string())?)
-            .bind(row.try_get::<Option<String>,_>("target_id").map_err(|e|e.to_string())?).bind(row.try_get::<Option<String>,_>("target_label").map_err(|e|e.to_string())?)
-            .bind(row.try_get::<String,_>("details").map_err(|e|e.to_string())?).bind(row.try_get::<i64,_>("created_at").map_err(|e|e.to_string())?)
-            .execute(&mut *tx).await.map_err(|e|e.to_string())?;
+            .bind(row.try_get::<i64, _>("id").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<Option<i64>, _>("actor_user_id").map_err(|e| e.to_string())?)
+            .bind(row.try_get::<String, _>("actor_username").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<Option<i64>, _>("actor_api_key_id").map_err(|e| e.to_string())?)
+            .bind(row.try_get::<String, _>("action").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<String, _>("target_type").map_err(|e| e.to_string())?)
+            .bind(row.try_get::<Option<String>, _>("target_id").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<Option<String>, _>("target_label").map_err(|e| e.to_string())?)
+            .bind(row.try_get::<String, _>("details").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<i64, _>("created_at").map_err(|e| e.to_string())?)
+            .execute(&mut *tx).await.map_err(|e| e.to_string())?;
     }
     if destination.kind == DatabaseKind::Postgres {
         for table in [
@@ -468,6 +574,7 @@ pub async fn copy_database(
         ("attachments", counts[8]),
         ("instance_settings", counts[9]),
         ("audit_events", counts[10]),
+        ("uploads", counts[11]),
     ] {
         let actual: i64 =
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))

@@ -33,6 +33,7 @@ mod errors;
 mod folders;
 pub(crate) mod openapi;
 mod pastes;
+mod uploads;
 
 #[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -86,11 +87,13 @@ pub fn configure(config: &mut web::ServiceConfig) {
                 .configure(openapi::configure)
                 .configure(account::configure)
                 .configure(folders::configure)
+                .configure(uploads::configure)
                 .configure(pastes::configure)
                 .configure(attachments::configure)
                 .configure(api_key_routes::configure)
                 .configure(admin::configure),
         )
+        .configure(uploads::delivery::routes)
         .service(web::resource("/assets/{path:.*}").route(web::get().to(assets::asset)))
         .default_service(web::route().to(assets::spa));
 }

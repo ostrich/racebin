@@ -88,6 +88,7 @@ pub(crate) enum SessionResponse {
 #[derive(Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct BrowserSessionResponse {
+    pub hosting: crate::uploads::Hosting,
     pub authenticated: bool,
     pub user: UserResource,
     pub csrf_token: String,
@@ -111,6 +112,7 @@ pub(crate) struct AnonymousSessionResponse {
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct SessionCreatedResponse {
+    pub hosting: crate::uploads::Hosting,
     pub user: UserResource,
     pub csrf_token: String,
     pub permissions: Vec<String>,
@@ -164,6 +166,8 @@ pub(crate) struct ApiKeyPage {
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct AdminUserResource {
+    pub upload_count: i64,
+    pub upload_bytes: i64,
     pub image_hosting: bool,
     pub file_hosting: bool,
     pub upload_quota_bytes: i64,
@@ -199,6 +203,8 @@ impl From<AdminUser> for AdminUserResource {
             password_change_required: user.password_change_required,
             created_at: super::format_timestamp(user.created_at),
             last_login_at: user.last_login_at.map(super::format_timestamp),
+            upload_count: user.upload_count,
+            upload_bytes: user.upload_bytes,
             image_hosting: user.image_hosting,
             file_hosting: user.file_hosting,
             upload_quota_bytes: user.upload_quota_bytes,

@@ -10,6 +10,7 @@ pub enum Principal {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Permission {
+    ManageUploads,
     ManagePastes,
     ManageUsers,
     ManageInvitations,
@@ -23,6 +24,7 @@ pub enum Permission {
 impl Permission {
     pub fn id(self) -> &'static str {
         match self {
+            Self::ManageUploads => "upload:manage",
             Self::ManagePastes => "paste:manage",
             Self::ManageUsers => "user:manage",
             Self::ManageInvitations => "invitation:manage",
@@ -46,6 +48,7 @@ impl Permission {
 }
 
 pub const ADMIN_PERMISSIONS: &[Permission] = &[
+    Permission::ManageUploads,
     Permission::ManagePastes,
     Permission::ManageUsers,
     Permission::ManageInvitations,
@@ -131,6 +134,7 @@ impl Principal {
 
     pub fn can(&self, scope: &str) -> bool {
         let permission = match scope {
+            "upload:manage" => Some(Permission::ManageUploads),
             "paste:manage" => Some(Permission::ManagePastes),
             "user:manage" => Some(Permission::ManageUsers),
             "invitation:manage" => Some(Permission::ManageInvitations),

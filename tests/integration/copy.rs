@@ -76,12 +76,23 @@ pub(super) async fn database_copy_contract(postgres_url: &str, data_dir: &Path) 
     .execute(source.pool())
     .await
     .unwrap();
+    let originals = source_dir.join("uploads/originals");
+    std::fs::create_dir_all(&originals).unwrap();
+    std::fs::write(originals.join("abcdeabcdeabcdeabcdeabcdeabcdeab"), b"test").unwrap();
+    sqlx::query("INSERT INTO uploads(id,owner_id,kind,filename,title,media_type,size_bytes,storage_key,visibility,created_at,updated_at) VALUES ('example',42,'file','example.txt','','application/octet-stream',4,'abcdeabcdeabcdeabcdeabcdeabcdeab','private',1,1)").execute(source.pool()).await.unwrap();
     drop(source);
 
     copy_database(&source_url, postgres_url, &source_dir)
         .await
         .unwrap();
     let destination = Database::open(postgres_url, &source_dir).await.unwrap();
+    assert_eq!(
+        sqlx::query_scalar::<_, String>("SELECT filename FROM uploads WHERE id='example'")
+            .fetch_one(destination.pool())
+            .await
+            .unwrap(),
+        "example.txt"
+    );
     let copied: (i64, String) = sqlx::query_as("SELECT id,username FROM users")
         .fetch_one(destination.pool())
         .await

@@ -463,9 +463,24 @@ struct HostingUpdate {
     #[schema(minimum = 0)]
     upload_quota_bytes: i64,
 }
-#[utoipa::path(put,path="/admin/users/{id}/hosting",tag="uploads",description="Replace hosting permissions and quota. Disabling hosting only prevents new uploads.",params(("id"=i64,Path),("X-CSRF-Token"=Option<String>,Header)),request_body=HostingUpdate, responses((status=204,description="Success"),(status=400,description="Invalid request",body=crate::http::errors::ProblemDetails),(status=401,description="Authentication required or invalid bearer key",body=crate::http::errors::ProblemDetails),(status=403,description="Insufficient permissions or missing CSRF token",body=crate::http::errors::ProblemDetails),(status=404,description="Not found or unavailable",body=crate::http::errors::ProblemDetails),(status=500,description="Internal error",body=crate::http::errors::ProblemDetails)),security(("sessionCookie"=[]),("bearerAuth"=[])))]
+#[utoipa::path(
+    put,
+    path = "/admin/users/{id}/hosting",
+    tag = "uploads",
+    description = "Replace hosting permissions and quota. Disabling hosting only prevents new uploads.",
+    params(("id" = i64,Path),("X-CSRF-Token" = Option<String>,Header)),
+    request_body = HostingUpdate,
+    responses(
+        (status = 204, description = "Success"),
+        (status = 400, description = "Invalid request", body = crate::http::errors::ProblemDetails),
+        (status = 401, description = "Authentication required or invalid bearer key", body = crate::http::errors::ProblemDetails),
+        (status = 403, description = "Insufficient permissions or missing CSRF token", body = crate::http::errors::ProblemDetails),
+        (status = 404, description = "Not found or unavailable", body = crate::http::errors::ProblemDetails),
+        (status = 500, description = "Internal error", body = crate::http::errors::ProblemDetails)
+    ),
+    security(("sessionCookie" = []),("bearerAuth" = []))
+)]
 #[put("/admin/users/{id}/hosting")]
-
 pub(crate) async fn admin_set_hosting(
     req: HttpRequest,
     services: web::Data<PasteService>,

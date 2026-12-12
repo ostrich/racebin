@@ -7,6 +7,9 @@ fn generated_contract_contains_every_supported_route() {
     for path in [
         "/",
         "/openapi.json",
+        "/uploads",
+        "/uploads/{id}",
+        "/admin/uploads",
         "/pastes",
         "/pastes/{paste_id}",
         "/pastes/{paste_id}/raw",
@@ -61,6 +64,12 @@ fn generated_contract_contains_every_supported_route() {
         })
         .collect::<std::collections::HashSet<_>>();
     let expected_operation_ids = [
+        "create_upload",
+        "get_upload",
+        "update_upload",
+        "delete_upload",
+        "list_uploads",
+        "admin_uploads",
         "list_pastes",
         "create_paste",
         "get_paste",
@@ -232,6 +241,7 @@ fn protected_operations_and_protocol_headers_are_explicit() {
     let operation =
         |method: &str, path: &str| -> &serde_json::Value { &value["paths"][path][method] };
     let anonymous_allowed = [
+        "get_upload",
         "list_pastes",
         "get_paste",
         "get_paste_raw",
@@ -371,6 +381,20 @@ fn generated_client_schemas_preserve_binary_and_multipart_semantics() {
         );
     }
     let schemas = &value["components"]["schemas"];
+    let hosted = &schemas["UploadForm"];
+    assert_eq!(hosted["properties"]["file"], serde_json::json!({}));
+    assert_eq!(hosted["additionalProperties"], false);
+    for field in ["kind", "file"] {
+        assert!(hosted["required"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == field));
+    }
+    assert_eq!(
+        value["paths"]["/uploads"]["post"]["requestBody"]["content"]["application/octet-stream"],
+        serde_json::json!({})
+    );
     let upload = &schemas["AttachmentUploadRequest"];
     assert_eq!(upload["additionalProperties"], false);
     let file = &upload["properties"]["file"];

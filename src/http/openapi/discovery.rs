@@ -125,6 +125,26 @@ pub(super) async fn get_capabilities(services: web::Data<PasteService>) -> impl 
         attachment_upload_media_types: ["multipart/form-data"],
         scopes: vec![
             ScopeDescription {
+                id: "upload:list",
+                description: "List owned uploads",
+            },
+            ScopeDescription {
+                id: "upload:read",
+                description: "Read private uploads owned by this account",
+            },
+            ScopeDescription {
+                id: "upload:write",
+                description: "Create permitted uploads and edit owned metadata",
+            },
+            ScopeDescription {
+                id: "upload:delete",
+                description: "Delete owned uploads",
+            },
+            ScopeDescription {
+                id: "upload:manage",
+                description: "Inspect and manage uploads across accounts",
+            },
+            ScopeDescription {
                 id: "paste:read",
                 description: "Read paste content available to the key owner",
             },

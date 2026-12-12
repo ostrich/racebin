@@ -731,7 +731,7 @@ fn raw_content_response(paste: crate::pastes::Paste) -> HttpResponse {
     }
 }
 
-fn accepts(req: &HttpRequest, mime: &str) -> bool {
+pub(crate) fn accepts(req: &HttpRequest, mime: &str) -> bool {
     req.headers()
         .get(header::ACCEPT)
         .and_then(|value| value.to_str().ok())
@@ -742,7 +742,7 @@ fn accepts(req: &HttpRequest, mime: &str) -> bool {
         })
 }
 
-fn idempotency_key(req: &HttpRequest) -> Result<Option<String>, HttpResponse> {
+pub(crate) fn idempotency_key(req: &HttpRequest) -> Result<Option<String>, HttpResponse> {
     let Some(value) = req.headers().get("Idempotency-Key") else {
         return Ok(None);
     };

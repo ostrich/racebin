@@ -31,6 +31,8 @@ mod owner_read;
 mod paste_security;
 #[path = "integration/runners.rs"]
 mod runners;
+#[path = "integration/uploads.rs"]
+mod uploads;
 
 fn sqlite_url(data_dir: &Path) -> String {
     format!(

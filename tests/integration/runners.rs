@@ -11,6 +11,7 @@ async fn sqlite_backend_contract_and_concurrency() {
     account_security_contract(&repo).await;
     managed_target_contract(&repo).await;
     super::hot_paths::hot_path_contract(&repo).await;
+    super::uploads::contract(repo.clone()).await;
     drop(repo);
     let _ = std::fs::remove_dir_all(data_dir);
 }
@@ -41,6 +42,7 @@ async fn postgres_backend_contract_concurrency_and_copy() {
     managed_target_contract(&repo).await;
     super::paste_security::paste_content_contract(&repo).await;
     super::hot_paths::hot_path_contract(&repo).await;
+    super::uploads::contract(repo.clone()).await;
     postgres_expiration_race_contract(&repo).await;
     drop(repo);
 

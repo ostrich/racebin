@@ -118,7 +118,8 @@ fn admin_user_query(repo: &Database) -> String {
         "length(CAST(p.content AS BLOB))"
     };
     format!(
-        "SELECT u.image_hosting,u.file_hosting,u.upload_quota_bytes,u.id,u.username,u.role,u.is_owner,u.enabled,u.password_change_required,u.created_at,u.last_login_at,
+        "SELECT (SELECT count(*) FROM uploads b WHERE b.owner_id=u.id) AS upload_count,
+CAST(COALESCE((SELECT sum(size_bytes) FROM uploads b WHERE b.owner_id=u.id),0) AS BIGINT) AS upload_bytes,u.image_hosting,u.file_hosting,u.upload_quota_bytes,u.id,u.username,u.role,u.is_owner,u.enabled,u.password_change_required,u.created_at,u.last_login_at,
           CAST((SELECT count(*) FROM pastes p WHERE p.owner_id=u.id AND p.creation_state='complete') AS BIGINT) AS paste_count,
           CAST(COALESCE((SELECT sum({text_size} + COALESCE((SELECT sum(a.size_bytes) FROM attachments a WHERE a.paste_id=p.id),0)) FROM pastes p WHERE p.owner_id=u.id AND p.creation_state='complete'),0) AS BIGINT) AS storage_bytes,
           CAST((SELECT count(*) FROM sessions s WHERE s.user_id=u.id AND s.expires_at>$1) AS BIGINT) AS active_session_count,
@@ -298,7 +299,7 @@ async fn update_user_with_authority(
             "UPDATE api_keys SET enabled=0 WHERE user_id=$1 AND EXISTS (
                SELECT 1 FROM api_key_scopes
                WHERE api_key_id=api_keys.id
-                 AND scope IN ('paste:manage','user:manage','invitation:manage','api_key:manage')
+                 AND scope IN ('paste:manage','upload:manage','user:manage','invitation:manage','api_key:manage')
              )",
         )
         .bind(id)

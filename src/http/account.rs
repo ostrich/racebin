@@ -123,8 +123,13 @@ pub(crate) async fn get_session(
                 .into_iter()
                 .map(str::to_owned)
                 .collect();
+            let hosting = match crate::uploads::hosting(&services.storage, session.user.id).await {
+                Ok(v) => v,
+                Err(e) => return domain_error(e),
+            };
             HttpResponse::Ok().json(contract::SessionResponse::Browser(
                 contract::BrowserSessionResponse {
+                    hosting,
                     authenticated: true,
                     user: session.user.into(),
                     csrf_token: session.csrf_token,
@@ -227,6 +232,10 @@ pub(crate) async fn login(
                         body.remember.unwrap_or(false),
                     ))
                     .json(contract::SessionCreatedResponse {
+                        hosting: match crate::uploads::hosting(&services.storage, user.id).await {
+                            Ok(policy) => policy,
+                            Err(e) => return domain_error(e),
+                        },
                         permissions: if user.is_owner() {
                             crate::pastes::OWNER_PERMISSIONS
                                 .iter()
@@ -490,6 +499,10 @@ pub(crate) async fn redeem_invitation(
             Ok((session, csrf, _)) => HttpResponse::Created()
                 .cookie(cookies::session_cookie(session, false))
                 .json(contract::SessionCreatedResponse {
+                    hosting: match crate::uploads::hosting(&services.storage, user.id).await {
+                        Ok(policy) => policy,
+                        Err(e) => return domain_error(e),
+                    },
                     permissions: Vec::new(),
                     user: user.into_user().into(),
                     csrf_token: csrf,

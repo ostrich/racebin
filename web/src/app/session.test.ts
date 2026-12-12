@@ -25,6 +25,16 @@ vi.mock("../api", () => ({
 const anonymous: Session = { authenticated: false, permissions: [] };
 const authenticated = {
   authenticated: true as const,
+  hosting: {
+    image_hosting: false,
+    file_hosting: false,
+    upload_count: 0,
+    upload_bytes: 0,
+    upload_quota_bytes: 5368709120,
+    file_limit_mib: 2048,
+    image_limit_mib: 32,
+    image_megapixels: 40
+  },
   user: { id: 1, username: "reader", role: "user" as const, password_change_required: false },
   csrf_token: "example-csrf",
   permissions: ["paste:read"]

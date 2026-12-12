@@ -30,7 +30,8 @@ Ownership requirements and administrative alternatives are separate from that
 list; operations with nontrivial alternatives expose
 `x-racebin-authorization`. Discovery also returns the supported scope catalog.
 The user-facing scopes are `paste:read`, `paste:write`, `paste:delete`,
-and `paste:list`; administrative keys can additionally use `paste:manage`,
+`paste:list`, `upload:read`, `upload:list`, `upload:write`, and `upload:delete`;
+administrative keys can additionally use `paste:manage`, `upload:manage`,
 `user:manage`, `invitation:manage`, and `api_key:manage`. Administrative scopes
 require the key owner to remain an enabled administrator. Demotion disables
 these keys; they cannot be reactivated while the owner remains non-administrative.
@@ -93,6 +94,48 @@ media type, response status, response header, and named response schema. It is
 the authoritative contract for generated clients. Browser-only navigation and
 editor state are deliberately absent from it; the Svelte application consumes
 the same resource API as any other client.
+
+## Standalone uploads
+
+Hosting is independent of paste attachments. Check `hosting` in a browser
+session for grants, per-kind limits and shared quota. A personal bearer key
+needs `upload:write` **and** its owner must have the relevant hosting grant.
+Each POST creates one independent upload. Use a distinct Idempotency-Key per
+file and reuse it for an identical retry while that upload exists.
+
+```sh
+curl https://example.com/api/v1/uploads \
+  -H "Authorization: Bearer $RACEBIN_API_KEY" \
+  -F kind=image -F file=@photo.jpg -F title=Sunset
+
+curl 'https://example.com/api/v1/uploads?kind=file&filename=notes.txt' \
+  -H "Authorization: Bearer $RACEBIN_API_KEY" \
+  -H 'Content-Type: application/octet-stream' -H 'Accept: text/plain' \
+  --data-binary @notes.txt
+```
+
+Multipart uses form fields only; binary requests use query metadata. Set
+`visibility` to `unlisted` (default) or `private`, and optionally supply
+`expires_at` in RFC 3339 format. JSON includes `url` (viewer), `direct_url`
+(original inline image or forced file download), `download_url`, and
+`thumbnail_url` for images. Accepting text/plain returns just the direct
+URL. Set the public URL for absolute links; otherwise resolve paths against
+the site origin. For ShareX or Plasma Share Uploader, use a multipart POST
+with binary field `file`, static `kind` and a bearer header. Do not put
+credentials in shared links.
+
+- GET `/uploads` with `upload:list` lists your uploads, not other users'
+  unlisted links. Use `kind=image` or `kind=file`, `q`, `sort`, and paging.
+- GET `/uploads/{id}` reads metadata. Private metadata, thumbnails and bytes
+  require the owner's session, the owner's `upload:read` key or management
+  access. Unlisted links grant access to anyone who has the URL.
+- PATCH `/uploads/{id}` with `upload:write` changes title, visibility or
+  expiration (null clears expiration). DELETE requires `upload:delete`.
+  Send the quoted ETag verbatim in If-Match for both. Bytes are immutable.
+- `upload:manage` permits administrative access, including GET
+  `/admin/uploads?owner_id=42`. PUT `/admin/users/{id}/hosting` requires
+  user management authority and replaces both switches and the quota.
+  Only the site owner can change administrator hosting permissions.
 
 ## Create a paste
 

@@ -273,6 +273,7 @@ impl Database {
                 }
             }
         }
+        crate::uploads::storage::reconcile(self, now).await?;
         Ok(paste_ids.len())
     }
 }

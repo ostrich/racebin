@@ -100,7 +100,7 @@ pub async fn run() -> std::io::Result<()> {
                     ))
                     .add((
                         "Content-Security-Policy",
-                        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+                        "default-src 'self'; img-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
                     )),
             )
             .wrap(middleware::NormalizePath::trim())
