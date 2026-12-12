@@ -50,7 +50,6 @@
   --muted: var(--color-muted);
   --form-label: var(--color-label);
   --accent: var(--color-accent);
-  --accent-dark: var(--color-accent-hover);
   --danger: var(--color-danger);
   --space-1: 4px;
   --space-2: 8px;
@@ -58,7 +57,6 @@
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
-  --space-8: 32px;
   --radius-sm: 5px;
   --radius-md: 6px;
   --control-height: 2.5rem;
@@ -72,7 +70,6 @@
   --page-padding-bottom: var(--page-padding-top);
   --sticky-page-top: calc(var(--header-height) + var(--space-4));
   --z-header: 5;
-  --z-menu: 10;
 }
 
 :root[data-color-scheme="dark"] {
@@ -135,6 +132,7 @@
 
 @media (max-width: 760px) {
   :root {
+    --mobile-nav-height: 58px;
     --page-gutter: 15px;
     --page-padding-top: 28px;
     --page-padding-bottom: 80px;

@@ -1,0 +1,289 @@
+.line-numbers {
+  user-select: none;
+  pointer-events: none;
+  color: var(--muted);
+  text-align: right;
+  white-space: pre;
+}
+.code-editor {
+  --line-number-width: 4ch;
+  position: relative;
+  min-height: 410px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--color-code-surface);
+  font-family: var(--code-font-family);
+  font-size: var(--code-font-size);
+  line-height: var(--code-line-height);
+}
+.code-editor pre,
+.code-editor textarea {
+  width: 100%;
+  min-height: 410px;
+  margin: 0;
+  padding: 10px 11px 10px calc(var(--line-number-width) + 16px);
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  tab-size: 4;
+  white-space: pre;
+}
+.code-editor textarea {
+  overflow: auto;
+}
+.code-editor pre {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.editor .code-editor textarea {
+  position: relative;
+  z-index: 1;
+  display: block;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--color-code-text);
+  resize: none;
+  overscroll-behavior: contain;
+}
+.content-editor {
+  height: 410px;
+  min-height: 240px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  resize: vertical;
+}
+.content-editor:has(:is(textarea, .rich-text-content):focus-visible) {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.content-editor :is(textarea, .rich-text-content):focus-visible {
+  outline: none;
+}
+.content-editor-text .code-editor,
+.content-editor-text .code-editor pre,
+.content-editor-text .code-editor textarea {
+  height: 100%;
+  min-height: 0;
+}
+.content-editor-text .code-editor textarea {
+  resize: none;
+}
+.content-editor-rich {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  row-gap: var(--space-2);
+}
+.rich-editor-pane {
+  min-height: 0;
+}
+.rich-editor-pane.visual:not([hidden]) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.rich-editor-pane > .code-editor,
+.rich-editor-pane > .code-editor pre,
+.rich-editor-pane > .code-editor textarea {
+  height: 100%;
+  min-height: 0;
+}
+.rich-editor-pane > .code-editor textarea {
+  resize: none;
+}
+.content-editor-rich .rich-text-editor {
+  min-height: 0;
+  overflow: auto;
+}
+.content-editor-rich .rich-text-content {
+  min-height: 100%;
+}
+.language-empty {
+  margin: 8px;
+  padding: 8px;
+}
+.code-editor > .line-numbers {
+  position: absolute;
+  z-index: 2;
+  inset: 0 auto 0 0;
+  width: calc(var(--line-number-width) + 8px);
+  padding: 10px 8px;
+  overflow: hidden;
+  background: var(--color-code-gutter);
+  border-right: 1px solid var(--line);
+  font: inherit;
+}
+.code-editor .hljs,
+.paste-code .hljs {
+  font: inherit;
+  line-height: inherit;
+  white-space: inherit;
+}
+.editor .code-editor textarea::selection {
+  background: var(--color-selection);
+  color: transparent;
+}
+.paste-code {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  min-height: 240px;
+  border-radius: 6px;
+  background: var(--color-code-surface);
+  color: var(--color-code-text);
+  font-family: var(--code-font-family);
+  font-size: var(--code-font-size);
+  line-height: var(--code-line-height);
+}
+.paste-code-shell {
+  position: relative;
+}
+.paste-code > .line-numbers {
+  position: relative;
+  z-index: 1;
+  min-width: calc(var(--line-number-width) + 18px);
+  padding: 24px 12px;
+  background: var(--color-code-gutter);
+  border-right: 1px solid var(--line);
+  border-radius: 6px 0 0 6px;
+  font: inherit;
+}
+.paste-code > .line-numbers.wrapped {
+  padding: 0 12px;
+}
+.paste-code > .line-numbers.wrapped span {
+  position: absolute;
+  right: 12px;
+}
+.paste-code .line-anchor {
+  display: inline-block;
+  width: 0;
+  height: 1lh;
+  vertical-align: top;
+  pointer-events: none;
+}
+.paste-code-content-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  border-radius: 0 6px 6px 0;
+}
+.paste-view .paste-code .content {
+  min-width: max-content;
+  min-height: 240px;
+  margin: 0;
+  padding: 24px;
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-code-text);
+  font: inherit;
+  white-space: pre;
+}
+.paste-code-shell.wrap-lines .paste-code-content-scroll {
+  overflow-x: hidden;
+}
+.paste-code-shell.wrap-lines .paste-code .content {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.paste-floating-scrollbar {
+  display: none;
+  position: fixed;
+  z-index: 4;
+  bottom: 0;
+  height: 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--line);
+}
+.paste-floating-scrollbar.visible {
+  display: block;
+}
+.paste-floating-scrollbar > div {
+  height: 1px;
+}
+
+@media (max-width: 760px) {
+  .paste-floating-scrollbar {
+    bottom: var(--mobile-nav-height);
+  }
+}
+.paste-view .content .hljs,
+.code-editor .hljs {
+  display: block;
+  background: transparent;
+  color: var(--color-code-text);
+  padding: 0;
+}
+.hljs-doctag,
+.hljs-keyword,
+.hljs-meta .hljs-keyword,
+.hljs-template-tag,
+.hljs-template-variable,
+.hljs-type,
+.hljs-variable.language_ {
+  color: var(--syntax-red);
+}
+.hljs-title,
+.hljs-title.class_,
+.hljs-title.class_.inherited__,
+.hljs-title.function_ {
+  color: var(--syntax-purple);
+}
+.hljs-attr,
+.hljs-attribute,
+.hljs-literal,
+.hljs-meta,
+.hljs-number,
+.hljs-operator,
+.hljs-selector-attr,
+.hljs-selector-class,
+.hljs-selector-id,
+.hljs-variable {
+  color: var(--syntax-blue);
+}
+.hljs-meta .hljs-string,
+.hljs-regexp,
+.hljs-string {
+  color: var(--syntax-string);
+}
+.hljs-built_in,
+.hljs-symbol {
+  color: var(--syntax-orange);
+}
+.hljs-code,
+.hljs-comment,
+.hljs-formula {
+  color: var(--syntax-muted);
+}
+.hljs-name,
+.hljs-quote,
+.hljs-selector-pseudo,
+.hljs-selector-tag {
+  color: var(--syntax-green);
+}
+.hljs-subst {
+  color: var(--color-code-text);
+}
+.hljs-section {
+  color: var(--syntax-blue);
+  font-weight: 700;
+}
+.hljs-bullet {
+  color: var(--syntax-yellow);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 700;
+}
+.hljs-addition {
+  color: var(--syntax-green);
+  background: var(--syntax-addition-surface);
+}
+.hljs-deletion {
+  color: var(--syntax-deletion-text);
+  background: var(--syntax-deletion-surface);
+}

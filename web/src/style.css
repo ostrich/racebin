@@ -7,6 +7,7 @@
 @import "./styles/administration.css" layer(components);
 @import "./styles/paste-view.css" layer(components);
 @import "./styles/paste-controls.css" layer(components);
+@import "./styles/code.css" layer(components);
 @import "./styles/rich-text.css" layer(components);
 @import "./styles/paste-library.css" layer(components);
 @import "./styles/uploads.css" layer(components);

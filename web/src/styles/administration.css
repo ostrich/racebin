@@ -470,6 +470,100 @@
     gap: var(--space-1);
   }
 }
+.admin-paste-head,
+.admin-paste-row {
+  display: grid;
+  grid-template-columns: minmax(260px, 1.6fr) minmax(130px, 0.65fr) minmax(210px, 1fr) 124px;
+  gap: 18px;
+  align-items: center;
+}
+.admin-paste-head {
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.admin-paste-head > span:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.section-content .paste-filter-toolbar {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.admin-paste-row {
+  padding: 16px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.admin-paste-row .paste-id {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-size: 11px;
+}
+.admin-paste-owner a {
+  display: grid;
+  gap: 3px;
+  text-decoration: none;
+}
+.admin-paste-owner a:hover strong {
+  text-decoration: underline;
+}
+.admin-paste-owner small {
+  color: var(--muted);
+}
+.admin-paste-row .paste-meta {
+  align-self: center;
+  flex-wrap: wrap;
+}
+.admin-paste-row .row-actions {
+  justify-self: end;
+}
+
+/* Four minimum tracks, three gaps and the row padding require 786px. */
+@container admin-content (width < 786px) {
+  .admin-paste-head {
+    display: none;
+  }
+  .admin-paste-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "identity actions"
+      "owner actions"
+      "metadata actions";
+    align-items: start;
+  }
+  .admin-paste-row .paste-row-identity {
+    grid-area: identity;
+  }
+  .admin-paste-owner {
+    grid-area: owner;
+  }
+  .admin-paste-row .paste-meta {
+    grid-area: metadata;
+  }
+  .admin-paste-row .row-actions {
+    grid-area: actions;
+    align-self: center;
+  }
+}
+@container admin-content (max-width: 620px) {
+  .admin-paste-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "identity"
+      "owner"
+      "metadata"
+      "actions";
+  }
+  .admin-paste-row .row-actions {
+    justify-self: end;
+  }
+}
+
 .admin-row-check {
   position: absolute;
   inset-inline-start: 0;

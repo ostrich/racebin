@@ -598,17 +598,17 @@ later architectural layer.
    geometry, radii, page dimensions, sticky offsets, and stacking levels.
    Dark mode changes these tokens rather than restyling individual components.
 3. `web/src/styles/primitives.css` defines reusable layout and interaction
-   primitives such as stacks, clusters, headings, buttons, labeled fields,
+   primitives such as stacks, headings, buttons, labeled fields,
    and the control surface used by both native fields and composite widgets.
 4. `web/src/styles/shell.css`, `administration.css`, `paste-view.css`, and
    `paste-controls.css` define feature-owned page compositions in explicit
    cascade order.
-5. `web/src/styles/rich-text.css`, `folder-responsive.css`, and
+5. `web/src/styles/code.css`, `rich-text.css`, `uploads.css`, and
    `paste-library.css` contain focused feature styling.
 6. `web/src/styles/utilities.css` contains the small, documented set of
    utilities allowed to override component declarations.
 7. `web/src/styles/responsive.css` applies the final cross-feature responsive
-   adaptations in the `overrides` layer.
+   adaptations in the `overrides` layer. `print.css` owns print layout.
 
 New UI should use semantic tokens and existing primitives before adding a
 component-specific rule. Foundations own baseline geometry and appearance;

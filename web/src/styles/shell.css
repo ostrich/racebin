@@ -68,7 +68,7 @@ body:has(dialog[open]) .page-start-control {
 @media (max-width: 760px) {
   .fixed-utilities {
     right: var(--page-gutter);
-    bottom: calc(58px + var(--space-4));
+    bottom: calc(var(--mobile-nav-height) + var(--space-4));
   }
 }
 .brand {
@@ -299,14 +299,6 @@ body:has(dialog[open]) .page-start-control {
 .attachments svg {
   width: 18px;
 }
-.url-target {
-  background: var(--color-surface);
-  border: 1px solid var(--line);
-  padding: 24px;
-  display: flex;
-  justify-content: space-between;
-  gap: 18px;
-}
 .auth {
   max-width: 430px;
   margin: 40px auto;
@@ -398,4 +390,88 @@ body:has(dialog[open]) .page-start-control {
   font-size: 12px;
   font-weight: 700;
   margin-bottom: 8px;
+}
+.new-menu {
+  position: relative;
+}
+.new-menu summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  cursor: pointer;
+  padding: var(--space-2);
+  font-weight: 600;
+  color: var(--color-label);
+  font-size: 14px;
+}
+.new-menu .panel {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  box-shadow: var(--shadow-menu);
+  white-space: nowrap;
+  padding: var(--space-2);
+}
+.new-menu a:hover {
+  background: var(--color-surface-subtle);
+}
+
+@media (max-width: 760px) {
+  .site-header {
+    grid-template-columns: 1fr auto;
+    padding: 0 14px;
+  }
+  .site-header .primary-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: var(--mobile-nav-height);
+    background: var(--color-surface);
+    border-top: 1px solid var(--line);
+    justify-content: space-around;
+    z-index: 5;
+  }
+  .session span {
+    display: none;
+  }
+  .welcome {
+    margin-top: calc(-1 * var(--page-padding-top));
+    padding-block: 42px;
+    min-height: 300px;
+  }
+  .welcome h1 {
+    font-size: 42px;
+  }
+}
+@media (max-width: 980px) {
+  .site-header:has(.new-menu) {
+    gap: var(--space-2);
+  }
+  .site-header:has(.new-menu) .primary-nav > a {
+    padding-inline: var(--space-1);
+  }
+  .site-header:has(.new-menu) .session span {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .new-menu .panel {
+    top: auto;
+    bottom: 100%;
+  }
+  .site-header .primary-nav:has([href="/uploads"]) {
+    gap: 0;
+  }
+  .primary-nav:has([href="/uploads"]) > a,
+  .new-menu summary {
+    font-size: 12px;
+    justify-content: center;
+    text-align: center;
+    padding-inline: var(--space-1);
+  }
+  .new-menu svg {
+    display: none;
+  }
 }

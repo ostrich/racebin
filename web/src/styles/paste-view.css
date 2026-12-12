@@ -23,35 +23,6 @@
   justify-content: flex-end;
 }
 @media (max-width: 760px) {
-  .site-header {
-    grid-template-columns: 1fr auto;
-    padding: 0 14px;
-  }
-  .site-header .primary-nav {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 58px;
-    background: var(--color-surface);
-    border-top: 1px solid var(--line);
-    justify-content: space-around;
-    z-index: 5;
-  }
-  .session span {
-    display: none;
-  }
-  main {
-    padding: 28px 15px 80px;
-  }
-  .welcome {
-    margin-top: -28px;
-    padding-block: 42px;
-    min-height: 300px;
-  }
-  .welcome h1 {
-    font-size: 42px;
-  }
   .paste-stats {
     flex-wrap: wrap;
   }
