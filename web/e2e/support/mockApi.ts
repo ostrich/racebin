@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test";
+import type { Hosting } from "../../src/api";
 
 const createdAt = "2023-11-14T22:13:20Z";
 const joinedAt = "2023-07-22T04:26:40Z";
@@ -66,6 +67,11 @@ const managedUser = {
   ...user,
   id: 2,
   username: "example-user",
+  image_hosting: true,
+  file_hosting: false,
+  upload_quota_bytes: 1073741824,
+  upload_count: 1,
+  upload_bytes: 32768,
   role: "user",
   paste_count: 1,
   api_key_count: 0,
@@ -187,6 +193,7 @@ export async function mockApi(
   page: Page,
   authenticated = false,
   options: {
+    hosting?: Hosting;
     items?: Array<typeof paste>;
     delay?: number;
     viewPaste?: typeof paste;
@@ -221,10 +228,12 @@ export async function mockApi(
         signedIn
           ? {
               authenticated: true,
+              hosting: options.hosting,
               user,
               csrf_token: "csrf",
               permissions: [
                 "paste:manage",
+                "upload:manage",
                 "user:manage",
                 "invitation:manage",
                 "api_key:manage",
