@@ -33,33 +33,29 @@ const paste: Paste = {
 
 describe("editor save workflow", () => {
   it("completes atomic creation without a separate upload phase", () => {
-    const saving = transitionSave({ phase: "idle" }, { type: "start" });
+    const saving = transitionSave("idle", "start");
     expect(isSaving(saving)).toBe(true);
-    const complete = transitionSave(saving, {
-      type: "content-saved",
-      paste,
-      uploadAttachments: false
-    });
-    expect(complete).toEqual({ phase: "complete", savedPaste: paste });
+    const complete = transitionSave(saving, "content-saved");
+    expect(complete).toBe("complete");
   });
 
-  it("retains committed content through attachment failure and permits retry", () => {
-    let state: SaveState = transitionSave({ phase: "idle" }, { type: "start" });
-    state = transitionSave(state, { type: "content-saved", paste, uploadAttachments: true });
-    state = transitionSave(state, { type: "attachments-failed", message: "offline" });
-    expect(state).toEqual({ phase: "attachments-failed", savedPaste: paste, message: "offline" });
+  it("distinguishes attachment failure and permits retry", () => {
+    let state: SaveState = transitionSave("idle", "start");
+    state = transitionSave(state, "upload-required");
+    state = transitionSave(state, "attachments-failed");
+    expect(state).toBe("attachments-failed");
     expect(isSaving(state)).toBe(false);
-    state = transitionSave(state, { type: "start" });
-    state = transitionSave(state, { type: "content-saved", paste, uploadAttachments: true });
-    state = transitionSave(state, { type: "attachments-saved" });
-    expect(state.phase).toBe("complete");
+    state = transitionSave(state, "start");
+    state = transitionSave(state, "upload-required");
+    state = transitionSave(state, "attachments-saved");
+    expect(state).toBe("complete");
   });
 
   it("rejects duplicate saves and upload completion before content is committed", () => {
-    const saving = transitionSave({ phase: "idle" }, { type: "start" });
-    expect(() => transitionSave(saving, { type: "start" })).toThrow();
-    expect(() => transitionSave(saving, { type: "attachments-saved" })).toThrow();
-    expect(transitionSave(saving, { type: "failed", message: "offline" }).phase).toBe("failed");
+    const saving = transitionSave("idle", "start");
+    expect(() => transitionSave(saving, "start")).toThrow();
+    expect(() => transitionSave(saving, "attachments-saved")).toThrow();
+    expect(transitionSave(saving, "failed")).toBe("failed");
   });
 });
 

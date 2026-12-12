@@ -1,58 +1,45 @@
-import type { Paste } from "../types";
-
 export type SaveState =
-  | { phase: "idle" }
-  | { phase: "saving-content" }
-  | { phase: "uploading-attachments"; savedPaste: Paste }
-  | { phase: "attachments-failed"; savedPaste: Paste; message: string }
-  | { phase: "complete"; savedPaste: Paste }
-  | { phase: "failed"; message: string };
-
+  | "idle"
+  | "saving-content"
+  | "uploading-attachments"
+  | "attachments-failed"
+  | "complete"
+  | "failed";
 type SaveEvent =
-  | { type: "start" }
-  | { type: "content-saved"; paste: Paste; uploadAttachments: boolean }
-  | { type: "attachments-saved" }
-  | { type: "attachments-failed"; message: string }
-  | { type: "failed"; message: string };
+  | "start"
+  | "content-saved"
+  | "upload-required"
+  | "attachments-saved"
+  | "attachments-failed"
+  | "failed";
 
-export function isSaving(state: SaveState): boolean {
-  return ["saving-content", "uploading-attachments", "complete"].includes(state.phase);
+// The form owns the committed paste and its revision. The workflow only
+// decides which transitions are legal, including the partial-save retry.
+export function isSaving(state: SaveState) {
+  return state === "saving-content" || state === "uploading-attachments" || state === "complete";
 }
-
 export function transitionSave(state: SaveState, event: SaveEvent): SaveState {
-  switch (event.type) {
+  switch (event) {
     case "start":
-      if (!isSaving(state)) return { phase: "saving-content" };
+      if (!isSaving(state)) return "saving-content";
       break;
     case "content-saved":
-      if (state.phase === "saving-content")
-        return {
-          phase: event.uploadAttachments ? "uploading-attachments" : "complete",
-          savedPaste: event.paste
-        };
+      if (state === "saving-content") return "complete";
+      break;
+    case "upload-required":
+      if (state === "saving-content") return "uploading-attachments";
       break;
     case "attachments-saved":
-      if (state.phase === "uploading-attachments")
-        return { phase: "complete", savedPaste: state.savedPaste };
+      if (state === "uploading-attachments") return "complete";
       break;
     case "attachments-failed":
-      if (state.phase === "uploading-attachments")
-        return {
-          phase: "attachments-failed",
-          savedPaste: state.savedPaste,
-          message: event.message
-        };
+      if (state === "uploading-attachments") return "attachments-failed";
       break;
     case "failed":
-      if (isSaving(state)) return { phase: "failed", message: event.message };
+      if (isSaving(state)) return "failed";
       break;
   }
-  throw new Error(`Invalid save transition: ${state.phase} → ${event.type}`);
+  throw new Error(`Invalid save transition: ${state} → ${event}`);
 }
 
-type Format = "text" | "markdown";
-export type ConversionState =
-  | { phase: "idle" }
-  | { phase: "converting"; source: Format; target: Format; original: string }
-  | { phase: "confirming"; source: Format; target: Format; original: string; preview: string }
-  | { phase: "validating-visual"; original: string };
+export type ConversionState = "idle" | "converting" | "confirming" | "validating-visual";

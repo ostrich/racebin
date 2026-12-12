@@ -63,10 +63,10 @@
   let expirationMode = $state<ExpirationMode>("never");
   let expiresAt = $state("");
   let readLimit = $state<string | number | undefined>("");
-  let saveState = $state<SaveState>({ phase: "idle" });
-  let conversionState = $state<ConversionState>({ phase: "idle" });
+  let saveState = $state<SaveState>("idle");
+  let conversionState = $state<ConversionState>("idle");
   let submitting = $derived(isSaving(saveState));
-  let switching = $derived(conversionState.phase !== "idle");
+  let switching = $derived(conversionState !== "idle");
   let editorHeight = $state(410);
   let editorHeightCustomized = false;
   let baseline = $state("");
@@ -303,57 +303,35 @@
     selector.value = source;
     if (source === target || submitting || switching) return;
     const original = source === "markdown" ? markdown : content;
-    conversionState = { phase: "converting", source, target, original };
+    conversionState = "converting";
     function ensureCurrent(): void {
       if (original !== (source === "markdown" ? markdown : content)) {
         throw new Error("Content changed during conversion. Try again.");
       }
     }
     try {
-      if (
-        (source === "text" && target === "markdown" && !content) ||
-        (source === "markdown" && target === "text" && !markdown)
-      ) {
-        if (target === "markdown") markdown = "";
-        else content = "";
-        contentKind = target;
-        return;
+      let converted = "";
+      if (original) {
+        converted = (await convert(source, target)).body.content;
+        ensureCurrent();
+        conversionState = "confirming";
+        if (!(await conversionDialog.ask(target, converted))) return;
+        ensureCurrent();
       }
-      if (source === "markdown") {
-        const converted = await convert("markdown", "text");
-        ensureCurrent();
-        const convertedText = converted.body.content;
-        conversionState = { phase: "confirming", source, target, original, preview: convertedText };
-        if (original && !(await conversionDialog.ask(target, convertedText))) return;
-        ensureCurrent();
-        content = convertedText;
-      } else if (target === "markdown") {
-        const converted = await convert("text", "markdown");
-        ensureCurrent();
-        const convertedMarkdown = converted.body.content;
-        conversionState = {
-          phase: "confirming",
-          source,
-          target,
-          original,
-          preview: convertedMarkdown
-        };
-        if (content && !(await conversionDialog.ask(target, convertedMarkdown))) return;
-        ensureCurrent();
-        markdown = convertedMarkdown;
-      }
+      if (target === "markdown") markdown = converted;
+      else content = converted;
       contentKind = target;
     } catch (reason) {
       showNotice(reason instanceof Error ? reason.message : "Conversion failed", "error");
     } finally {
-      conversionState = { phase: "idle" };
+      conversionState = "idle";
     }
   }
 
   async function showVisualEditor(): Promise<void> {
     if (richMode === "visual" || submitting || switching) return;
     const original = markdown;
-    conversionState = { phase: "validating-visual", original };
+    conversionState = "validating-visual";
     try {
       await convert("markdown", "markdown");
       if (markdown !== original) throw new Error("Markdown changed during validation. Try again.");
@@ -365,7 +343,7 @@
         "error"
       );
     } finally {
-      conversionState = { phase: "idle" };
+      conversionState = "idle";
     }
   }
 
@@ -408,7 +386,7 @@
       return;
     }
     const uploadOnly = paste && selected.length > 0 && baseline === snapshot("");
-    saveState = transitionSave(saveState, { type: "start" });
+    saveState = transitionSave(saveState, "start");
     try {
       const created =
         uploadOnly && paste
@@ -431,22 +409,19 @@
               key
             );
       if (!mounted) return;
-      saveState = transitionSave(saveState, {
-        type: "content-saved",
-        paste: created,
-        uploadAttachments: Boolean(pasteId && selected.length)
-      });
-      if (pasteId && selected.length) {
+      const uploadRequired = Boolean(pasteId && selected.length);
+      saveState = transitionSave(saveState, uploadRequired ? "upload-required" : "content-saved");
+      if (uploadRequired) {
         try {
           paste = created;
           originalExpiration = expiresAt;
           baseline = snapshot("");
           await withEditRevision(created, (etag) => uploadAttachments(created.id, selected, etag));
           if (!mounted) return;
-          saveState = transitionSave(saveState, { type: "attachments-saved" });
+          saveState = transitionSave(saveState, "attachments-saved");
         } catch (reason) {
           const message = reason instanceof Error ? reason.message : "upload failed";
-          saveState = transitionSave(saveState, { type: "attachments-failed", message });
+          saveState = transitionSave(saveState, "attachments-failed");
 
           showNotice(
             `Paste changes were saved, but attachments were not uploaded: ${message}`,
@@ -461,7 +436,7 @@
       await navigate(`/pastes/${created.id}`, { discardConfirmed: true });
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "Unable to save paste";
-      saveState = transitionSave(saveState, { type: "failed", message });
+      saveState = transitionSave(saveState, "failed");
       showNotice(message, "error");
     }
   }
