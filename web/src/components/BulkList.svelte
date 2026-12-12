@@ -39,7 +39,7 @@
     index = 0;
   });
   function toggle(item: T, event: MouseEvent) {
-    selected = selectRange(
+    selected = selectRange<T["id"]>(
       rows,
       selected,
       event.shiftKey ? anchor : undefined,

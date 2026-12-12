@@ -215,6 +215,23 @@
   }
 </script>
 
+{#snippet viewSwitch()}<div
+    class="paste-view-switch segmented-control"
+    role="group"
+    aria-label="Paste view"
+  >
+    <button
+      type="button"
+      aria-pressed={$uiPreferences.pasteListView === "normal"}
+      onclick={() => setPasteListView("normal")}>Normal</button
+    >
+    <button
+      type="button"
+      aria-pressed={$uiPreferences.pasteListView === "compact"}
+      onclick={() => setPasteListView("compact")}>Compact</button
+    >
+  </div>{/snippet}
+
 <TextInputDialog bind:this={folderNameDialog} />
 
 <section class:paste-workspace={mine} aria-busy={loading}>
@@ -259,18 +276,7 @@
               }}
             />
           </div>
-          <div class="paste-view-switch segmented-control" role="group" aria-label="Paste view">
-            <button
-              type="button"
-              aria-pressed={$uiPreferences.pasteListView === "normal"}
-              onclick={() => setPasteListView("normal")}>Normal</button
-            >
-            <button
-              type="button"
-              aria-pressed={$uiPreferences.pasteListView === "compact"}
-              onclick={() => setPasteListView("compact")}>Compact</button
-            >
-          </div>
+          {@render viewSwitch()}
           <label class="select-all-pastes"
             ><input
               indeterminate={selected.size > 0 && selected.size < page.items.length}
@@ -294,18 +300,7 @@
           <span class="result-count"
             >{page.total_items} paste{page.total_items === 1 ? "" : "s"}</span
           >
-          <div class="paste-view-switch segmented-control" role="group" aria-label="Paste view">
-            <button
-              type="button"
-              aria-pressed={$uiPreferences.pasteListView === "normal"}
-              onclick={() => setPasteListView("normal")}>Normal</button
-            >
-            <button
-              type="button"
-              aria-pressed={$uiPreferences.pasteListView === "compact"}
-              onclick={() => setPasteListView("compact")}>Compact</button
-            >
-          </div>
+          {@render viewSwitch()}
         </div>
       {/if}
       <PasteRows

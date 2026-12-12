@@ -512,7 +512,6 @@
             >
               <button
                 type="button"
-                class:active={richMode === "visual"}
                 aria-pressed={richMode === "visual"}
                 disabled={switching || submitting}
                 onclick={() => {
@@ -521,7 +520,6 @@
               >
               <button
                 type="button"
-                class:active={richMode === "markdown"}
                 aria-pressed={richMode === "markdown"}
                 disabled={switching || submitting}
                 onclick={() => {
