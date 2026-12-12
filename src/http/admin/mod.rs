@@ -60,6 +60,7 @@ pub(super) fn configure(config: &mut web::ServiceConfig) {
         .service(admin_users)
         .service(admin_summary)
         .service(admin_user)
+        .service(admin_set_hosting)
         .service(admin_update_user)
         .service(admin_update_user_role)
         .service(admin_transfer_ownership)

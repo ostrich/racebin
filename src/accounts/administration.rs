@@ -118,7 +118,7 @@ fn admin_user_query(repo: &Database) -> String {
         "length(CAST(p.content AS BLOB))"
     };
     format!(
-        "SELECT u.id,u.username,u.role,u.is_owner,u.enabled,u.password_change_required,u.created_at,u.last_login_at,
+        "SELECT u.image_hosting,u.file_hosting,u.upload_quota_bytes,u.id,u.username,u.role,u.is_owner,u.enabled,u.password_change_required,u.created_at,u.last_login_at,
           CAST((SELECT count(*) FROM pastes p WHERE p.owner_id=u.id AND p.creation_state='complete') AS BIGINT) AS paste_count,
           CAST(COALESCE((SELECT sum({text_size} + COALESCE((SELECT sum(a.size_bytes) FROM attachments a WHERE a.paste_id=p.id),0)) FROM pastes p WHERE p.owner_id=u.id AND p.creation_state='complete'),0) AS BIGINT) AS storage_bytes,
           CAST((SELECT count(*) FROM sessions s WHERE s.user_id=u.id AND s.expires_at>$1) AS BIGINT) AS active_session_count,
@@ -578,4 +578,31 @@ pub async fn revoke_sessions_managed(
         .map_err(DomainError::from)?;
     tx.commit().await.map_err(DomainError::from)?;
     Ok(true)
+}
+
+pub async fn set_hosting(
+    repo: &Database,
+    id: i64,
+    images: bool,
+    files: bool,
+    quota: i64,
+    authority: AdminTargetAuthority,
+) -> DomainResult<()> {
+    if !(0..=9_007_199_254_740_991).contains(&quota) {
+        return Err(DomainError::validation("Invalid upload quota"));
+    }
+    let _guard = repo.lock_writes().await;
+    let mut tx = repo.pool().begin().await?;
+    require_manageable_target(repo, &mut tx, id, authority).await?;
+    sqlx::query(
+        "UPDATE users SET image_hosting=$2,file_hosting=$3,upload_quota_bytes=$4 WHERE id=$1",
+    )
+    .bind(id)
+    .bind(i64::from(images))
+    .bind(i64::from(files))
+    .bind(quota)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }

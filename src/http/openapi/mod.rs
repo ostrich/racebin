@@ -34,6 +34,7 @@ use utoipa::{Modify, OpenApi};
         crate::http::api_key_routes::create_key,
         crate::http::api_key_routes::update_key,
         crate::http::api_key_routes::delete_key,
+        crate::http::admin::admin_set_hosting,
         crate::http::admin::admin_users,
         crate::http::admin::admin_summary,
         crate::http::admin::admin_user,

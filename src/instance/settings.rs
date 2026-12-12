@@ -12,6 +12,9 @@ pub struct InstanceSettings {
     pub public_explore_enabled: bool,
     pub invitations_enabled: bool,
     pub attachments_enabled: bool,
+    pub image_limit_mib: i64,
+    pub file_limit_mib: i64,
+    pub image_megapixels: i64,
     pub qr_codes_enabled: bool,
     pub default_format: String,
     pub default_language: String,
@@ -29,6 +32,9 @@ impl<'r> FromRow<'r, AnyRow> for InstanceSettings {
             public_explore_enabled: row.try_get::<i64, _>("public_explore_enabled")? != 0,
             invitations_enabled: row.try_get::<i64, _>("invitations_enabled")? != 0,
             attachments_enabled: row.try_get::<i64, _>("attachments_enabled")? != 0,
+            image_limit_mib: row.try_get("image_limit_mib")?,
+            file_limit_mib: row.try_get("file_limit_mib")?,
+            image_megapixels: row.try_get("image_megapixels")?,
             qr_codes_enabled: row.try_get::<i64, _>("qr_codes_enabled")? != 0,
             default_format: row.try_get("default_format")?,
             default_language: row.try_get("default_language")?,
@@ -63,7 +69,7 @@ pub async fn initialize(repo: &Database, args: &Args) -> DomainResult<InstanceSe
 
 pub async fn get(repo: &Database) -> DomainResult<InstanceSettings> {
     sqlx::query_as(
-        "SELECT site_name,home_mode,public_explore_enabled,invitations_enabled,
+        "SELECT image_limit_mib,file_limit_mib,image_megapixels,site_name,home_mode,public_explore_enabled,invitations_enabled,
                 attachments_enabled,qr_codes_enabled,default_format,default_language,
                 default_visibility,default_expiration_seconds,updated_at,updated_by_user_id
          FROM instance_settings WHERE id=1",
@@ -86,7 +92,7 @@ pub async fn replace(
            site_name=$1,home_mode=$2,public_explore_enabled=$3,invitations_enabled=$4,
            attachments_enabled=$5,qr_codes_enabled=$6,default_format=$7,
            default_language=$8,default_visibility=$9,default_expiration_seconds=$10,
-           updated_at=$11,updated_by_user_id=$12
+           updated_at=$11,updated_by_user_id=$12,image_limit_mib=$13,file_limit_mib=$14,image_megapixels=$15
          WHERE id=1",
     )
     .bind(value.site_name.trim())
@@ -100,7 +106,7 @@ pub async fn replace(
     .bind(&value.default_visibility)
     .bind(value.default_expiration_seconds)
     .bind(now)
-    .bind(actor_id)
+    .bind(actor_id).bind(value.image_limit_mib).bind(value.file_limit_mib).bind(value.image_megapixels)
     .execute(repo.pool())
     .await
     .map_err(DomainError::from)?;
@@ -108,6 +114,14 @@ pub async fn replace(
 }
 
 fn validate(value: &InstanceSettings) -> DomainResult<()> {
+    if !(1..=128).contains(&value.image_limit_mib)
+        || !(1..=65536).contains(&value.file_limit_mib)
+        || !(1..=64).contains(&value.image_megapixels)
+    {
+        return Err(DomainError::validation(
+            "Use 1–128 MiB for images, 1–65536 MiB for files and 1–64 megapixels",
+        ));
+    }
     let site_name = value.site_name.trim();
     if site_name.is_empty() || site_name.chars().count() > 64 {
         return Err(DomainError::validation_code(

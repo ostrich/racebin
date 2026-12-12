@@ -39,7 +39,7 @@ pub async fn copy_database(
 
     let mut source_tx = source.pool.begin().await.map_err(|e| e.to_string())?;
     let users = sqlx::query(
-        "SELECT id,username,password_hash,role,is_owner,enabled,password_change_required,created_at,last_login_at FROM users",
+        "SELECT id,username,password_hash,role,is_owner,enabled,password_change_required,created_at,last_login_at,image_hosting,file_hosting,upload_quota_bytes FROM users",
     )
     .fetch_all(&mut *source_tx)
     .await
@@ -92,7 +92,7 @@ pub async fn copy_database(
     .fetch_all(&mut *source_tx)
     .await
     .map_err(|e| e.to_string())?;
-    let settings = sqlx::query("SELECT site_name,home_mode,public_explore_enabled,invitations_enabled,attachments_enabled,qr_codes_enabled,default_format,default_language,default_visibility,default_expiration_seconds,updated_at,updated_by_user_id FROM instance_settings WHERE id=1")
+    let settings = sqlx::query("SELECT site_name,home_mode,public_explore_enabled,invitations_enabled,attachments_enabled,qr_codes_enabled,default_format,default_language,default_visibility,default_expiration_seconds,updated_at,updated_by_user_id,image_limit_mib,file_limit_mib,image_megapixels FROM instance_settings WHERE id=1")
         .fetch_all(&mut *source_tx).await.map_err(|e| e.to_string())?;
     let audit_events = sqlx::query("SELECT id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at FROM audit_events ORDER BY id")
         .fetch_all(&mut *source_tx).await.map_err(|e| e.to_string())?;
@@ -128,8 +128,8 @@ pub async fn copy_database(
     let mut tx = destination.pool.begin().await.map_err(|e| e.to_string())?;
     for row in users {
         sqlx::query(
-            "INSERT INTO users(id,username,password_hash,role,is_owner,enabled,password_change_required,created_at,last_login_at)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+            "INSERT INTO users(id,username,password_hash,role,is_owner,enabled,password_change_required,created_at,last_login_at,image_hosting,file_hosting,upload_quota_bytes)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
         )
         .bind(row.try_get::<i64, _>("id").map_err(|e| e.to_string())?)
         .bind(
@@ -149,6 +149,7 @@ pub async fn copy_database(
             row.try_get::<Option<i64>, _>("last_login_at")
                 .map_err(|e| e.to_string())?,
         )
+        .bind(row.try_get::<i64,_>("image_hosting").map_err(|e|e.to_string())?).bind(row.try_get::<i64,_>("file_hosting").map_err(|e|e.to_string())?).bind(row.try_get::<i64,_>("upload_quota_bytes").map_err(|e|e.to_string())?)
         .execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
@@ -416,13 +417,14 @@ pub async fn copy_database(
         .map_err(|e| e.to_string())?;
     }
     for row in settings {
-        sqlx::query("INSERT INTO instance_settings(id,site_name,home_mode,public_explore_enabled,invitations_enabled,attachments_enabled,qr_codes_enabled,default_format,default_language,default_visibility,default_expiration_seconds,updated_at,updated_by_user_id) VALUES(1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)")
+        sqlx::query("INSERT INTO instance_settings(id,site_name,home_mode,public_explore_enabled,invitations_enabled,attachments_enabled,qr_codes_enabled,default_format,default_language,default_visibility,default_expiration_seconds,updated_at,updated_by_user_id,image_limit_mib,file_limit_mib,image_megapixels) VALUES(1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)")
             .bind(row.try_get::<String,_>("site_name").map_err(|e|e.to_string())?).bind(row.try_get::<String,_>("home_mode").map_err(|e|e.to_string())?)
             .bind(row.try_get::<i64,_>("public_explore_enabled").map_err(|e|e.to_string())?).bind(row.try_get::<i64,_>("invitations_enabled").map_err(|e|e.to_string())?)
             .bind(row.try_get::<i64,_>("attachments_enabled").map_err(|e|e.to_string())?).bind(row.try_get::<i64,_>("qr_codes_enabled").map_err(|e|e.to_string())?)
             .bind(row.try_get::<String,_>("default_format").map_err(|e|e.to_string())?).bind(row.try_get::<String,_>("default_language").map_err(|e|e.to_string())?)
             .bind(row.try_get::<String,_>("default_visibility").map_err(|e|e.to_string())?).bind(row.try_get::<Option<i64>,_>("default_expiration_seconds").map_err(|e|e.to_string())?)
             .bind(row.try_get::<i64,_>("updated_at").map_err(|e|e.to_string())?).bind(row.try_get::<Option<i64>,_>("updated_by_user_id").map_err(|e|e.to_string())?)
+.bind(row.try_get::<i64,_>("image_limit_mib").map_err(|e|e.to_string())?).bind(row.try_get::<i64,_>("file_limit_mib").map_err(|e|e.to_string())?).bind(row.try_get::<i64,_>("image_megapixels").map_err(|e|e.to_string())?)
             .execute(&mut *tx).await.map_err(|e|e.to_string())?;
     }
     for row in audit_events {
