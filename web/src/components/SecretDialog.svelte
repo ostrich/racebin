@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { showNotice } from "../app/notices";
+  import { copyText } from "../app/clipboard";
+  let feedback = $state("");
+
   import Icon from "./Icon.svelte";
 
   let dialog: HTMLDialogElement;
@@ -11,12 +13,24 @@
   }
 
   async function copy(): Promise<void> {
-    await navigator.clipboard.writeText(token);
-    showNotice("API key copied.");
+    const value = token;
+    const copied = await copyText(value);
+    if (dialog.open && value === token)
+      feedback = copied
+        ? "API key copied."
+        : "Clipboard unavailable. Select the text and copy it manually.";
   }
 </script>
 
-<dialog bind:this={dialog} class="site-dialog" aria-labelledby="secret-dialog-title">
+<dialog
+  onclose={() => {
+    token = "";
+    feedback = "";
+  }}
+  bind:this={dialog}
+  class="site-dialog"
+  aria-labelledby="secret-dialog-title"
+>
   <div class="dialog-form">
     <h2 id="secret-dialog-title">API key created</h2>
     <p class="dialog-message">Store this key securely. It will not be shown again.</p>
@@ -29,6 +43,7 @@
         >
       </div>
     </label>
+    {#if feedback}<p role="status">{feedback}</p>{/if}
     <div class="actions">
       <button class="button primary" type="button" onclick={() => dialog.close()}>Done</button>
     </div>

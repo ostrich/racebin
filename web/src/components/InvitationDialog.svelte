@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { copyText } from "../app/clipboard";
+  let feedback = $state("");
   import {
     createInvitation,
     updateInvitationComment,
@@ -65,12 +67,21 @@
 
   async function copy(): Promise<void> {
     if (!result) return;
-    await navigator.clipboard.writeText(resultUrl);
-    showNotice("Invitation link copied.");
+    const value = resultUrl;
+    const copied = await copyText(value);
+    if (dialog.open && value === resultUrl)
+      feedback = copied
+        ? "Invitation link copied."
+        : "Clipboard unavailable. Select the text and copy it manually.";
   }
 </script>
 
 <dialog
+  onclose={() => {
+    result = null;
+    editing = null;
+    feedback = "";
+  }}
   bind:this={dialog}
   class="site-dialog invitation-dialog"
   aria-labelledby="invitation-dialog-title"
@@ -95,6 +106,7 @@
       {#if comment.trim()}<p class="invitation-comment">
           <strong>Note</strong><span>{comment.trim()}</span>
         </p>{/if}
+      {#if feedback}<p role="status">{feedback}</p>{/if}
       <div class="actions">
         <button class="button primary" type="button" onclick={close}>Done</button>
       </div>

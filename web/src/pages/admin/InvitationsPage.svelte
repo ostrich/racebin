@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyWithNotice } from "../../app/clipboard";
   import { listInvitations, revokeInvitation, type Invitation } from "../../api";
   import AdminLayout from "../../components/AdminLayout.svelte";
   import Icon from "../../components/Icon.svelte";
@@ -38,13 +39,11 @@
 
   async function copy(invitation: Invitation): Promise<void> {
     if (!invitation.url) return;
-    try {
-      await navigator.clipboard.writeText(new URL(invitation.url, location.origin).href);
-    } catch {
-      showNotice("Unable to copy invitation link.", "error");
-      return;
-    }
-    showNotice("Invitation link copied.");
+    await copyWithNotice(
+      new URL(invitation.url, location.origin).href,
+      "Invitation link copied.",
+      "Unable to copy invitation link."
+    );
   }
 
   async function revoke(invitation: Invitation): Promise<void> {

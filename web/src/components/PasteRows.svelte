@@ -2,6 +2,7 @@
   import { deletePaste } from "../api";
   import { pasteDisplayTitle } from "../format";
   import { confirmAction } from "../app/confirmations";
+  import { copyWithNotice } from "../app/clipboard";
   import { showNotice } from "../app/notices";
   import type { Paste } from "../types";
   import type { PasteListView } from "../app/uiPreferences";
@@ -49,10 +50,10 @@
   }
 
   async function copyLink(paste: Paste): Promise<void> {
-    await navigator.clipboard.writeText(
-      new URL(paste.url ?? `/pastes/${paste.id}`, location.origin).href
+    await copyWithNotice(
+      new URL(paste.url ?? `/pastes/${paste.id}`, location.origin).href,
+      "Link copied."
     );
-    showNotice("Link copied.");
   }
 
   async function remove(paste: Paste): Promise<void> {

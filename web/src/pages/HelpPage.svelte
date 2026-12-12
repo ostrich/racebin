@@ -1,6 +1,6 @@
 <script lang="ts">
   import Link from "../components/Link.svelte";
-  import { showNotice } from "../app/notices";
+  import { copyWithNotice } from "../app/clipboard";
   import { appState } from "../app/state";
 
   let apiBase = $derived($appState.config.api_base_url ?? `${location.origin}/api/v1`);
@@ -76,8 +76,7 @@
   ] as const);
 
   async function copy(value: string): Promise<void> {
-    await navigator.clipboard.writeText(value);
-    showNotice("Command copied.");
+    await copyWithNotice(value, "Command copied.");
   }
 </script>
 

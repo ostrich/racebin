@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Upload } from "../api";
   import { formats, uploadLink } from "../app/uploadLinks";
-  import { showNotice } from "../app/notices";
+  import { copyWithNotice } from "../app/clipboard";
   let { items }: { items: Upload[] } = $props();
   let format = $state<(typeof formats)[number]>("Share page");
   let restricted = $derived(items.some((x) => x.visibility === "private"));
@@ -9,12 +9,7 @@
     items.map((item) => uploadLink(item, restricted ? "Share page" : format)).join("\n")
   );
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(links);
-      showNotice("Copied to clipboard.");
-    } catch {
-      showNotice("Select the links and copy manually.", "error");
-    }
+    await copyWithNotice(links, "Copied to clipboard.", "Select the links and copy manually.");
   }
 </script>
 

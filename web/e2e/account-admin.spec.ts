@@ -169,6 +169,12 @@ test("new API keys use a recoverable one-time secret dialog", async ({ page }) =
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("API key")).toHaveValue("rbk_test_secret");
   await expect(dialog.getByText("It will not be shown again.")).toBeVisible();
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
+  await dialog.getByRole("button", { name: "Copy" }).click();
+  await expect(dialog.getByRole("status")).toContainText("manually");
+  await expect(dialog.getByLabel("API key")).toHaveValue("rbk_test_secret");
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[aria-labelledby="secret-dialog-title"] input')).toHaveValue("");
 });
 test("bulk hosting only targets ordinary accounts and requires confirmation", async ({ page }) => {
   await mockApi(page, true);
