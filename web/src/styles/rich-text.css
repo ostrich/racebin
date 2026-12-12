@@ -196,19 +196,12 @@
   flex: 0 0 32px;
 }
 .table-picker {
-  position: fixed;
-  z-index: 20;
   width: max-content;
-  margin: 0;
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--color-surface);
   box-shadow: var(--shadow-popover);
-  visibility: hidden;
-}
-.table-picker.positioned {
-  visibility: visible;
 }
 .table-picker-grid {
   display: grid;

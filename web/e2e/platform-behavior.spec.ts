@@ -45,6 +45,21 @@ test("folder popover dismisses natively and restores keyboard focus", async ({ p
   await expect(popup).not.toBeVisible();
 });
 
+test("language arrows wrap and keep the current option visible", async ({ page }) => {
+  await page.goto("/pastes/new");
+  const input = page.getByRole("combobox", { name: /Language/ });
+  await input.click();
+  const options = page.getByRole("listbox").getByRole("option");
+  for (const [key, option] of [
+    ["ArrowUp", options.last()],
+    ["ArrowDown", options.first()]
+  ] as const) {
+    await input.press(key);
+    await expect(option).toHaveClass(/active/);
+    await expect(option).toBeInViewport({ ratio: 0.99 });
+  }
+});
+
 test("primary pages reflow with enlarged default text", async ({ page }) => {
   await page.addInitScript(() => {
     document.addEventListener("DOMContentLoaded", () => {

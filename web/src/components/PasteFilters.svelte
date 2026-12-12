@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { anchoredPopover } from "./anchoredPopover";
   import OwnerPicker from "./OwnerPicker.svelte";
   import { formatByteSize } from "../format";
   import { availableLanguageOptions } from "../languages";
@@ -50,7 +51,9 @@
   ];
 
   let filtersOpen = $state(false);
-  let sortOpen = $state(false);
+  let sortButton: HTMLButtonElement;
+  let sortMenu: HTMLDivElement;
+  const sortId = $props.id();
   let activeFilters = $derived(
     [...params.entries()].filter(([key, value]) => value && key in labels)
   );
@@ -144,7 +147,7 @@
       next.set("sort", choice.sort);
       next.set("direction", choice.direction);
     }
-    sortOpen = false;
+    sortMenu.hidePopover();
     await navigate(urlFor(next));
   }
 
@@ -164,25 +167,7 @@
     event.preventDefault();
     items[target]?.focus();
   }
-
-  function closeSort(returnFocus = false): void {
-    if (!sortOpen) return;
-    sortOpen = false;
-    if (returnFocus)
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLButtonElement>("#paste-sort-button")?.focus()
-      );
-  }
 </script>
-
-<svelte:window
-  onclick={(event) => {
-    if (!(event.target as Element).closest?.(".sort-control")) closeSort();
-  }}
-  onkeydown={(event) => {
-    if (event.key === "Escape") closeSort(true);
-  }}
-/>
 
 <div class="paste-filter-form">
   <div class="paste-filter-toolbar list-filter-bar">
@@ -219,45 +204,40 @@
     <div class="sort-control">
       <button
         class="button sort-button"
-        id="paste-sort-button"
+        bind:this={sortButton}
         type="button"
         aria-haspopup="menu"
-        aria-expanded={sortOpen}
-        aria-controls="paste-sort-menu"
-        onclick={() => {
-          sortOpen = !sortOpen;
-          if (sortOpen)
-            requestAnimationFrame(() =>
-              document
-                .querySelector<HTMLButtonElement>('#paste-sort-menu [aria-checked="true"]')
-                ?.focus()
-            );
-        }}
+        popovertarget={sortId}
       >
         <Icon name="arrow-up-down" /><span>Sort: {currentSort.label}</span><Icon
           name="chevron-down"
         />
       </button>
-      {#if sortOpen}
-        <div
-          class="sort-menu"
-          id="paste-sort-menu"
-          role="menu"
-          tabindex="-1"
-          onkeydown={navigateSortMenu}
-        >
-          {#each sortChoices as choice}
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={choice === currentSort}
-              onclick={() => void selectSort(choice)}
-            >
-              <span>{choice.label}</span>{#if choice === currentSort}<Icon name="check" />{/if}
-            </button>
-          {/each}
-        </div>
-      {/if}
+      <div
+        class="anchored-popover sort-menu"
+        id={sortId}
+        bind:this={sortMenu}
+        popover="auto"
+        use:anchoredPopover={{
+          trigger: () => sortButton,
+          align: "end",
+          focus: '[aria-checked="true"]'
+        }}
+        role="menu"
+        tabindex="-1"
+        onkeydown={navigateSortMenu}
+      >
+        {#each sortChoices as choice}
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={choice === currentSort}
+            onclick={() => void selectSort(choice)}
+          >
+            <span>{choice.label}</span>{#if choice === currentSort}<Icon name="check" />{/if}
+          </button>
+        {/each}
+      </div>
     </div>
   </div>
 

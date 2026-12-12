@@ -272,3 +272,10 @@ select:hover:not(:disabled) {
     justify-content: flex-start;
   }
 }
+.anchored-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  visibility: hidden;
+  color: var(--color-text);
+}

@@ -11,6 +11,7 @@
   } = $props();
 
   let input = $state<HTMLInputElement>();
+  let list = $state<HTMLDivElement>();
   let open = $state(false);
   let query = $state("");
   let active = $state(-1);
@@ -26,6 +27,12 @@
     );
     return matches.sort((a, b) => Number(b.id === exact) - Number(a.id === exact));
   });
+  $effect(() => {
+    if (open && active >= 0) {
+      list?.children[active]?.scrollIntoView?.({ block: "nearest" });
+    }
+  });
+
   function show(): void {
     if (disabled) return;
     query = "";
@@ -60,13 +67,20 @@
       event.preventDefault();
       open = true;
       if (!filtered.length) return;
-      active = (active + (event.key === "ArrowDown" ? 1 : -1) + filtered.length) % filtered.length;
+      active =
+        event.key === "ArrowDown"
+          ? (active + 1) % filtered.length
+          : active <= 0
+            ? filtered.length - 1
+            : active - 1;
     } else if (event.key === "Enter" && open && active >= 0) {
       event.preventDefault();
       const option = filtered[active];
       if (option) choose(option.id);
     } else if (event.key === "Escape") {
       open = false;
+      query = "";
+      active = -1;
       (event.currentTarget as HTMLInputElement).value = value;
     }
   }
@@ -114,6 +128,7 @@
     {/if}
     {#if open && !disabled}
       <div
+        bind:this={list}
         id="language-options-menu"
         class="language-options"
         role="listbox"

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   let dialog: HTMLDialogElement;
   let input: HTMLInputElement;
   let title = $state("");
@@ -24,10 +25,7 @@
     maximumLength = options.maximumLength ?? 2048;
     allowEmpty = options.allowEmpty ?? false;
     dialog.showModal();
-    requestAnimationFrame(() => {
-      input.focus();
-      input.select();
-    });
+    void tick().then(() => input.select());
     return new Promise((answer) => {
       resolve = answer;
     });

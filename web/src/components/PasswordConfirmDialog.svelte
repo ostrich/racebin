@@ -1,13 +1,11 @@
 <script lang="ts">
   let dialog: HTMLDialogElement;
-  let passwordInput: HTMLInputElement;
   let password = $state("");
   let resolve: ((password: string | null) => void) | undefined;
 
   export function ask(): Promise<string | null> {
     password = "";
     dialog.showModal();
-    queueMicrotask(() => passwordInput.focus());
     return new Promise((answer) => {
       resolve = answer;
     });
@@ -42,7 +40,6 @@
     </div>
     <label class="field"
       ><span>Password</span><input
-        bind:this={passwordInput}
         type="password"
         autocomplete="current-password"
         bind:value={password}

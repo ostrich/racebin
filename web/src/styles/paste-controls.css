@@ -59,18 +59,11 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.sort-control {
-  position: relative;
-}
 .sort-button svg:last-child {
   width: 14px;
   height: 14px;
 }
-.sort-menu {
-  position: absolute;
-  z-index: var(--z-menu);
-  top: calc(100% + 5px);
-  right: 0;
+.sort-menu:popover-open {
   display: grid;
   min-width: 190px;
   padding: 5px;
