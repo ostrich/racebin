@@ -2,6 +2,7 @@
   import { getUploads, deleteUpload } from "../api";
   import { appState } from "../app/state";
   import { refreshSession } from "../app/session";
+  import { correctPage } from "../app/pagination";
   import { createPageLoader } from "../app/pageLoader";
   import { confirmAction } from "../app/confirmations";
   import { showNotice } from "../app/notices";
@@ -29,17 +30,13 @@
   $effect(() => {
     const params = new URLSearchParams(query);
     const all = admin;
-    const base = path;
     void reload;
     selected = [];
     anchor = -1;
     error = "";
     return loader.load(() => getUploads(params, all), {
       success: (result) => {
-        if (!result.items.length && result.pagination.page > 1) {
-          params.set("page", String(Math.max(1, result.pagination.total_pages)));
-          void navigate(base + "?" + params);
-        } else data = result;
+        if (!correctPage(result.pagination, params)) data = result;
       },
       failure: (e) => {
         data = undefined;

@@ -15,11 +15,12 @@
   import PasteRows from "../components/PasteRows.svelte";
   import { confirmAction } from "../app/confirmations";
   import { showNotice } from "../app/notices";
+  import { correctPage } from "../app/pagination";
   import { createPageLoader } from "../app/pageLoader";
   import { pasteQuery } from "../app/pasteQuery";
   import { cachedQuery, loadQuery } from "../app/queryCache";
   import { navigate } from "../navigation";
-  import type { FolderOverview, Page, Paste, PasteRevisionResponse } from "../types";
+  import type { FolderOverview, Page, Paste } from "../types";
   import { setPasteListView, uiPreferences } from "../app/uiPreferences";
 
   let { mine, query }: { mine: boolean; query: URLSearchParams } = $props();
@@ -87,10 +88,16 @@
         ]),
       {
         success: ([result, loadedFolders]) => {
+          if (correctPage(result, requestedQuery)) return;
+          const sameQuery = appliedQuery.toString() === requestedQuery.toString();
+          selected = new Set(
+            sameQuery
+              ? result.items.filter((item) => selected.has(item.id)).map((item) => item.id)
+              : []
+          );
           page = result;
           folders = loadedFolders;
           appliedQuery = requestedQuery;
-          selected = new Set();
           error = "";
         },
         failure: (reason) => {
@@ -189,25 +196,18 @@
     }
   }
 
-  function pasteRemoved(paste: Paste): void {
-    if (!page) return;
-    const totalItems = Math.max(0, page.total_items - 1);
-    const totalPages = Math.max(1, Math.ceil(totalItems / page.page_size));
-    page = {
-      ...page,
-      items: page.items.filter((candidate) => candidate.id !== paste.id),
-      total_items: totalItems,
-      total_pages: totalPages
-    };
-    const nextSelected = new Set(selected);
-    nextSelected.delete(paste.id);
-    selected = nextSelected;
-    if (page.page > totalPages) {
-      const params = new URLSearchParams(appliedQuery);
-      if (totalPages > 1) params.set("page", String(totalPages));
-      else params.delete("page");
-      void navigate(`/pastes${params.size ? `?${params}` : ""}`);
+  function pasteRemoved(paste: Paste) {
+    if (page?.items.some((item) => item.id === paste.id)) {
+      page = {
+        ...page,
+        items: page.items.filter((item) => item.id !== paste.id),
+        total_items: page.total_items - 1
+      };
+      const remaining = new Set(selected);
+      remaining.delete(paste.id);
+      selected = remaining;
     }
+    reloadToken++;
   }
 </script>
 

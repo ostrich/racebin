@@ -1,5 +1,6 @@
+import { correctPage } from "../../app/pagination";
 import { createPageLoader } from "../../app/pageLoader";
-import { navigate } from "../../navigation";
+
 import type { Page } from "../../types";
 
 // Keep the current result on screen during navigation, including a refresh
@@ -16,17 +17,11 @@ export function adminCollection<T>(
   $effect(() => {
     void revision;
     const params = new URLSearchParams(query());
-    const path = location.pathname;
     params.set("page_size", "25");
     loading = true;
     return loader.load(() => request(params), {
       success: (result) => {
-        if (!result.items.length && result.page > Math.max(1, result.total_pages)) {
-          const next = new URLSearchParams(query());
-          next.set("page", String(Math.max(1, result.total_pages)));
-          void navigate(path + "?" + next, { replace: true });
-          return;
-        }
+        if (correctPage(result, query())) return;
         page = result;
         error = "";
       },

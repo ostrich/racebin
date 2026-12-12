@@ -379,7 +379,17 @@ test("selection and its range anchor reset with list navigation", async ({ page 
 });
 
 test("paste deletion updates the owning page and clears its selection", async ({ page }) => {
-  await mockApi(page, true);
+  let deleted = false;
+  await mockApi(page, true, { pastePage: () => ({ items: deleted ? [] : [paste] }) });
+  await page.route("**/api/v1/folders", (route) =>
+    route.fulfill({
+      json: { items: [], total_count: deleted ? 0 : 1, unfiled_count: deleted ? 0 : 1 }
+    })
+  );
+  await page.route("**/api/v1/pastes/sample-paste", (route) => {
+    deleted = true;
+    return route.fulfill({ status: 204 });
+  });
   await page.goto("/pastes");
   await page.getByRole("checkbox", { name: "Select JavaScript example" }).check();
   await expect(page.getByRole("button", { name: "Move 1" })).toBeEnabled();
@@ -391,6 +401,11 @@ test("paste deletion updates the owning page and clears its selection", async ({
   await expect(page.getByText("No pastes found.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Move", exact: true })).toBeDisabled();
   await expect(page.getByText("0 pastes")).toBeVisible();
+  await page.locator(".folder-picker-trigger").first().click();
+  await expect(page.locator(".folder-picker-choice small").filter({ visible: true })).toHaveText([
+    "0",
+    "0"
+  ]);
 });
 
 test("query navigation retains list pages until their replacement is ready", async ({ page }) => {

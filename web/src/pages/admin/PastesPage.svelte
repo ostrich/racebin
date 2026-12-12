@@ -6,9 +6,10 @@
   import PasteFilters from "../../components/PasteFilters.svelte";
   import PasteRows from "../../components/PasteRows.svelte";
   import { showNotice } from "../../app/notices";
+  import { correctPage } from "../../app/pagination";
   import { createPageLoader } from "../../app/pageLoader";
   import { pasteQuery } from "../../app/pasteQuery";
-  import { navigate } from "../../navigation";
+
   import { appState } from "../../app/state";
   import type { Page, Paste } from "../../types";
 
@@ -49,11 +50,7 @@
     }
     return pageLoader.load(pending.load, {
       success: (result) => {
-        if (result.page > 1 && !result.items.length) {
-          requestedQuery.set("page", String(Math.max(1, result.total_pages)));
-          void navigate("/admin/pastes?" + requestedQuery, { replace: true });
-          return;
-        }
+        if (correctPage(result, requestedQuery)) return;
         page = result;
         appliedQuery = requestedQuery;
         error = "";
@@ -68,24 +65,6 @@
       }
     });
   });
-
-  function pasteRemoved(paste: Paste): void {
-    if (!page) return;
-    const totalItems = Math.max(0, page.total_items - 1);
-    const totalPages = Math.max(1, Math.ceil(totalItems / page.page_size));
-    page = {
-      ...page,
-      items: page.items.filter((candidate) => candidate.id !== paste.id),
-      total_items: totalItems,
-      total_pages: totalPages
-    };
-    if (page.page > totalPages) {
-      const params = new URLSearchParams(appliedQuery);
-      if (totalPages > 1) params.set("page", String(totalPages));
-      else params.delete("page");
-      void navigate(`/admin/pastes${params.size ? `?${params}` : ""}`);
-    }
-  }
 </script>
 
 <AdminLayout title="All pastes" loading={loading && !page}>
@@ -114,7 +93,7 @@
           manage
           filterable
           {ownerNames}
-          onremoved={pasteRemoved}
+          onremoved={() => revision++}
         />
       {/snippet}</BulkList
     ><Pagination {page} params={appliedQuery} />

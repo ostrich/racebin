@@ -7,6 +7,7 @@
   import { formatDate } from "../format";
   import { confirmAction } from "../app/confirmations";
   import { showNotice } from "../app/notices";
+  import { correctPage } from "../app/pagination";
   import { createPageLoader } from "../app/pageLoader";
   import { navigate } from "../navigation";
   import { appState } from "../app/state";
@@ -36,7 +37,7 @@
     params.set("page_size", "25");
     return pageLoader.load(() => listApiKeys(params), {
       success: (value) => {
-        page = value;
+        if (!correctPage(value, source)) page = value;
       },
       failure: (error) => {
         showNotice(error instanceof Error ? error.message : "Unable to load API keys", "error");
@@ -71,12 +72,7 @@
       return;
     try {
       await deleteApiKey(key.id);
-      if (page)
-        page = {
-          ...page,
-          items: page.items.filter((candidate) => candidate.id !== key.id),
-          total_items: page.total_items - 1
-        };
+      load();
     } catch (error) {
       showNotice(error instanceof Error ? error.message : "Request failed", "error");
     }
