@@ -239,9 +239,49 @@ pub(super) async fn backend_contract(repo: Database) {
             .unwrap()
             .is_none()
     );
-    let (session_token, _, _) = accounts::create_session(&repo, &verified, false)
+    let (session_token, _, _) = accounts::create_session(&repo, &verified, false, None)
         .await
         .unwrap();
+    let authority = accounts::AdminTargetAuthority::new(None);
+    use accounts::AccountAction;
+    for ids in [&[2, 9999], &[1, 2], &[2, 2]] {
+        assert!(
+            accounts::bulk_accounts(&repo, 1, ids, AccountAction::EnableFiles)
+                .await
+                .is_err()
+        );
+    }
+    let before = accounts::admin_user(&repo, 2).await.unwrap().unwrap();
+    assert!(!before.file_hosting);
+    accounts::bulk_accounts(&repo, 1, &[2], AccountAction::EnableImages)
+        .await
+        .unwrap();
+    let after = accounts::admin_user(&repo, 2).await.unwrap().unwrap();
+    assert!(after.image_hosting);
+    assert!(!after.file_hosting);
+    assert_eq!(after.upload_quota_bytes, before.upload_quota_bytes);
+    accounts::bulk_accounts(&repo, 1, &[2], AccountAction::DisableImages)
+        .await
+        .unwrap();
+    let (second, _, _) =
+        accounts::create_session(&repo, &verified, false, Some(("192.0.2.1", "Browser")))
+            .await
+            .unwrap();
+    let sessions = accounts::active_sessions(&repo, 2, authority)
+        .await
+        .unwrap();
+    let row = sessions.iter().find(|s| s.login_ip.is_some()).unwrap();
+    assert_eq!(row.client_label.as_deref(), Some("Browser"));
+    assert!(accounts::revoke_session(&repo, 1, row.id, authority)
+        .await
+        .is_err());
+    accounts::revoke_session(&repo, 2, row.id, authority)
+        .await
+        .unwrap();
+    assert!(accounts::session_user(&repo, &second)
+        .await
+        .unwrap()
+        .is_none());
     let last_login: Option<i64> = sqlx::query_scalar("SELECT last_login_at FROM users WHERE id=2")
         .fetch_one(repo.pool())
         .await
@@ -342,6 +382,7 @@ pub(super) async fn backend_contract(repo: Database) {
         api_keys::list_page(
             &repo,
             &api_keys::ApiKeyListQuery {
+                scope: None,
                 user_id: Some(2),
                 include_privileged: true,
                 search: None,
@@ -932,7 +973,7 @@ pub(super) async fn backend_contract(repo: Database) {
         )
         .await
         .unwrap();
-    let (invited_session, _, _) = accounts::create_session(&repo, &invited, false)
+    let (invited_session, _, _) = accounts::create_session(&repo, &invited, false, None)
         .await
         .unwrap();
     sqlx::query("DELETE FROM users WHERE id=$1")
@@ -1048,7 +1089,7 @@ pub(super) async fn backend_contract(repo: Database) {
         .await
         .unwrap();
     assert_eq!(
-        accounts::create_session(&repo, &verified, false)
+        accounts::create_session(&repo, &verified, false, None)
             .await
             .unwrap_err()
             .code,
@@ -1089,6 +1130,9 @@ pub(super) async fn backend_contract(repo: Database) {
         accounts::list_admin_users(
             &repo,
             &accounts::AdminUserListQuery {
+                password_change_required: None,
+                image_hosting: None,
+                file_hosting: None,
                 search: None,
                 role: None,
                 enabled: None,
@@ -1107,6 +1151,9 @@ pub(super) async fn backend_contract(repo: Database) {
     let first_user_page = accounts::list_admin_users(
         &repo,
         &accounts::AdminUserListQuery {
+            password_change_required: None,
+            image_hosting: None,
+            file_hosting: None,
             search: None,
             role: None,
             enabled: None,
@@ -1121,6 +1168,9 @@ pub(super) async fn backend_contract(repo: Database) {
     let second_user_page = accounts::list_admin_users(
         &repo,
         &accounts::AdminUserListQuery {
+            password_change_required: None,
+            image_hosting: None,
+            file_hosting: None,
             search: None,
             role: None,
             enabled: None,
@@ -1138,6 +1188,9 @@ pub(super) async fn backend_contract(repo: Database) {
         accounts::list_admin_users(
             &repo,
             &accounts::AdminUserListQuery {
+                password_change_required: None,
+                image_hosting: None,
+                file_hosting: None,
                 search: Some("paste-owner"),
                 role: Some("user"),
                 enabled: Some(true),
@@ -1157,6 +1210,7 @@ pub(super) async fn backend_contract(repo: Database) {
     let key_page = api_keys::list_page(
         &repo,
         &api_keys::ApiKeyListQuery {
+            scope: None,
             user_id: Some(2),
             include_privileged: true,
             search: Some("survives"),
@@ -1252,7 +1306,7 @@ pub(super) async fn backend_contract(repo: Database) {
         .unwrap()
         .unwrap();
     for _ in 0..25 {
-        accounts::create_session(&repo, &refreshed, false)
+        accounts::create_session(&repo, &refreshed, false, None)
             .await
             .unwrap();
     }

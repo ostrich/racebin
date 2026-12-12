@@ -7,6 +7,8 @@ pub mod api_keys;
 mod identity;
 mod invitations;
 mod lifecycle;
+mod sessions;
+pub use sessions::*;
 mod throttling;
 
 pub use administration::*;

@@ -30,6 +30,7 @@ impl PasteService {
         api_keys::list_page(
             &self.storage,
             &api_keys::ApiKeyListQuery {
+                scope: None,
                 user_id: Some(key_owner(principal)?),
                 include_privileged: true,
                 search: query.search,

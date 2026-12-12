@@ -77,6 +77,7 @@ async fn insert_user(repo: &Database, id: i64, username: &str, role: &str) {
 
 fn principal(id: i64, username: &str, role: &str) -> Principal {
     Principal::Session(accounts::SessionUser {
+        session_id: 0,
         user: accounts::User {
             id,
             username: username.to_string(),

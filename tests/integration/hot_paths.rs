@@ -30,7 +30,7 @@ pub(super) async fn hot_path_contract(repo: &Database) {
         .await
         .unwrap()
         .unwrap();
-    let (session, _, _) = accounts::create_session(repo, &verified, false)
+    let (session, _, _) = accounts::create_session(repo, &verified, false, None)
         .await
         .unwrap();
     let scopes = vec![

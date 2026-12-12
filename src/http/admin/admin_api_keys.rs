@@ -25,6 +25,18 @@ pub(crate) async fn admin_keys(
         return r;
     }
     let query = query.into_inner();
+    if query.owner_id.is_some_and(|v| v < 1)
+        || query
+            .scope
+            .as_deref()
+            .is_some_and(|s| !api_keys::VALID_SCOPES.contains(&s))
+    {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "invalid_query",
+            "Invalid owner or scope",
+        );
+    }
     let enabled = match query.status.as_deref() {
         None | Some("all") => None,
         Some("enabled") => Some(true),
@@ -60,7 +72,8 @@ pub(crate) async fn admin_keys(
     match api_keys::list_page(
         &services.storage,
         &api_keys::ApiKeyListQuery {
-            user_id: None,
+            user_id: query.owner_id,
+            scope: query.scope.as_deref(),
             include_privileged: value.is_owner(),
             search: query.search.as_deref(),
             enabled,
@@ -92,6 +105,10 @@ pub(crate) async fn admin_keys(
 #[derive(Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub(crate) struct AdminApiKeyQuery {
+    #[param(minimum = 1)]
+    owner_id: Option<i64>,
+    /// Exact scope identifier from capabilities.
+    scope: Option<String>,
     /// Search key name, owner, token prefix, and scope.
     search: Option<String>,
     /// Restrict results to `enabled` or `disabled` keys.

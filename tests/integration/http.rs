@@ -47,6 +47,7 @@ mod tests {
             password_change_required: false,
         };
         let principal = Principal::Session(accounts::SessionUser {
+            session_id: 0,
             user,
             csrf_token: "direct".to_string(),
             reauthenticated_at: None,
@@ -398,6 +399,7 @@ mod tests {
             .await
             .unwrap();
         let other_principal = Principal::Session(accounts::SessionUser {
+            session_id: 0,
             user: accounts::User {
                 id: 2,
                 username: "other-user".to_string(),
@@ -430,7 +432,7 @@ mod tests {
                 .await
                 .unwrap()
                 .unwrap();
-        let (owner_session, _, _) = accounts::create_session(&repository, &verified, false)
+        let (owner_session, _, _) = accounts::create_session(&repository, &verified, false, None)
             .await
             .unwrap();
         let final_read_directory = data_dir.join("attachments").join(&final_read.id);

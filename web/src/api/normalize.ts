@@ -36,7 +36,7 @@ export function pasteFromWire(value: WirePaste, etag?: string | null): Paste {
     raw_url: resource?.raw_url ?? undefined,
     source_url: resource?.source_url ?? undefined,
     archive_url: resource?.archive_url ?? undefined,
-    _etag: etag ?? undefined,
+    _etag: etag ?? ("etag" in value ? value.etag : undefined),
     owner_id: value.owner_id ?? null,
     owner_username: "owner_username" in value ? (value.owner_username ?? undefined) : undefined,
     folder_id: value.folder_id ?? null,

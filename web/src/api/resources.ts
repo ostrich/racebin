@@ -246,6 +246,18 @@ export const createPasswordReset = (userId: number) =>
     }),
     (value) => value
   );
+export type AccountAction = Schema["AccountAction"];
+export type ActiveSession = Schema["SessionRow"];
+export const bulkUsers = (user_ids: number[], action: AccountAction) =>
+  transport<void>("/admin/users", {
+    method: "PATCH",
+    json: { user_ids, action } satisfies Schema["BulkUsers"]
+  });
+export const listUserSessions = async (userId: number) =>
+  (await transport<Schema["AdminSessionPage"]>(`/admin/users/${id(userId)}/sessions?page_size=100`))
+    .data.items;
+export const revokeSession = (userId: number, sessionId: number) =>
+  transport<void>(`/admin/users/${id(userId)}/sessions/${id(sessionId)}`, { method: "DELETE" });
 export const revokeUserSessions = (userId: number) =>
   transport<void>(`/admin/users/${id(userId)}/sessions`, { method: "DELETE" });
 export const revokeUserApiKeys = (userId: number) =>

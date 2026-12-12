@@ -1,6 +1,36 @@
 {
   "components": {
     "schemas": {
+      "AccountAction": {
+        "enum": [
+          "enable",
+          "disable",
+          "sign_out",
+          "enable_images",
+          "disable_images",
+          "enable_files",
+          "disable_files"
+        ],
+        "type": "string"
+      },
+      "AdminSessionPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SessionRow"
+            },
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          }
+        },
+        "required": [
+          "items",
+          "pagination"
+        ],
+        "type": "object"
+      },
       "AdminSummaryResource": {
         "properties": {
           "active_invitation_count": {
@@ -646,6 +676,28 @@
           "user",
           "csrf_token",
           "permissions"
+        ],
+        "type": "object"
+      },
+      "BulkUsers": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/AccountAction"
+          },
+          "user_ids": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "user_ids",
+          "action"
         ],
         "type": "object"
       },
@@ -2109,6 +2161,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "etag": {
+            "description": "Opaque entity tag for If-Match, including quotes.",
+            "type": "string"
+          },
           "excerpt": {
             "description": "Omitted unless the caller may preview content without consuming a read.",
             "type": [
@@ -2205,6 +2261,7 @@
           }
         },
         "required": [
+          "etag",
           "id",
           "url",
           "title",
@@ -2329,6 +2386,49 @@
             "$ref": "#/components/schemas/AnonymousSessionResponse"
           }
         ]
+      },
+      "SessionRow": {
+        "properties": {
+          "client_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "login_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "current",
+          "created_at",
+          "last_used_at",
+          "expires_at"
+        ],
+        "type": "object"
       },
       "UpdatePasteRequest": {
         "additionalProperties": false,
@@ -3156,6 +3256,25 @@
       "get": {
         "operationId": "admin_keys",
         "parameters": [
+          {
+            "in": "query",
+            "name": "owner_id",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Exact scope identifier from capabilities.",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "description": "Search key name, owner, token prefix, and scope.",
             "in": "query",
@@ -4660,6 +4779,30 @@
         "operationId": "admin_users",
         "parameters": [
           {
+            "in": "query",
+            "name": "password_change_required",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "image_hosting",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "file_hosting",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Case-insensitive username search.",
             "in": "query",
             "name": "search",
@@ -4687,7 +4830,7 @@
             }
           },
           {
-            "description": "Order by `username`, `created`, `login`, `pastes`, or `storage`.",
+            "description": "Order by `username`, `created`, `login`, `pastes`, `storage` (pastes), `uploads`, or `upload_storage`.",
             "in": "query",
             "name": "sort",
             "required": false,
@@ -4802,6 +4945,100 @@
           },
           {
             "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ],
+        "x-racebin-scopes": [
+          "user:manage"
+        ]
+      },
+      "patch": {
+        "description": "Apply one action atomically to distinct ordinary users. Hosting actions leave the other permission and quota unchanged. Self, administrators and the owner are excluded.",
+        "operationId": "admin_bulk_users",
+        "parameters": [
+          {
+            "description": "Required for browser sessions",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkUsers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Accounts updated"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Protected target or insufficient authority"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid selection"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
           }
         ],
         "tags": [
@@ -5417,6 +5654,210 @@
         ],
         "x-racebin-scopes": [
           "user:manage"
+        ]
+      },
+      "get": {
+        "operationId": "admin_sessions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSessionPage"
+                }
+              }
+            },
+            "description": "Active sessions, most recently used first. Older sessions have no login IP or browser label."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid parameters"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Administrator browser session with access to this account required"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Account or session unavailable"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/admin/users/{id}/sessions/{session_id}": {
+      "delete": {
+        "operationId": "admin_revoke_session",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Session signed out"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid parameters"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Administrator browser session with access to this account required"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Account or session unavailable"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "administration"
         ]
       }
     },

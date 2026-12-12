@@ -242,7 +242,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** @description Apply one action atomically to distinct ordinary users. Hosting actions leave the other permission and quota unchanged. Self, administrators and the owner are excluded. */
+        patch: operations["admin_bulk_users"];
         trace?: never;
     };
     "/admin/users/{id}": {
@@ -333,10 +334,26 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["admin_sessions"];
         put?: never;
         post?: never;
         delete: operations["admin_revoke_user_sessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["admin_revoke_session"];
         options?: never;
         head?: never;
         patch?: never;
@@ -723,6 +740,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        AccountAction: "enable" | "disable" | "sign_out" | "enable_images" | "disable_images" | "enable_files" | "disable_files";
+        AdminSessionPage: {
+            items: components["schemas"]["SessionRow"][];
+            pagination: components["schemas"]["Pagination"];
+        };
         AdminSummaryResource: {
             /** Format: int64 */
             active_invitation_count: number;
@@ -896,6 +919,10 @@ export interface components {
             hosting: components["schemas"]["Hosting"];
             permissions: string[];
             user: components["schemas"]["UserResource"];
+        };
+        BulkUsers: {
+            action: components["schemas"]["AccountAction"];
+            user_ids: number[];
         };
         Capabilities: {
             /** Format: uri-reference */
@@ -1315,6 +1342,8 @@ export interface components {
             attachment_only_filename?: string | null;
             /** Format: date-time */
             created_at: string;
+            /** @description Opaque entity tag for If-Match, including quotes. */
+            etag: string;
             /** @description Omitted unless the caller may preview content without consuming a read. */
             excerpt?: string | null;
             /** Format: date-time */
@@ -1371,6 +1400,19 @@ export interface components {
             user: components["schemas"]["UserResource"];
         };
         SessionResponse: components["schemas"]["BrowserSessionResponse"] | components["schemas"]["BearerSessionResponse"] | components["schemas"]["AnonymousSessionResponse"];
+        SessionRow: {
+            client_label?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            current: boolean;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            last_used_at: string;
+            login_ip?: string | null;
+        };
         UpdatePasteRequest: {
             /** @description Replace the body. Explicit `null` is invalid; omit this field to leave it unchanged. */
             body?: components["schemas"]["BodyInput"];
@@ -1807,6 +1849,9 @@ export interface operations {
     admin_keys: {
         parameters: {
             query?: {
+                owner_id?: number;
+                /** @description Exact scope identifier from capabilities. */
+                scope?: string;
                 /** @description Search key name, owner, token prefix, and scope. */
                 search?: string;
                 /** @description Restrict results to `enabled` or `disabled` keys. */
@@ -2638,13 +2683,16 @@ export interface operations {
     admin_users: {
         parameters: {
             query?: {
+                password_change_required?: boolean;
+                image_hosting?: boolean;
+                file_hosting?: boolean;
                 /** @description Case-insensitive username search. */
                 search?: string;
                 /** @description Restrict results to `user`, `admin`, or `owner`. */
                 role?: string;
                 /** @description Restrict results to `enabled` or `disabled` accounts. */
                 status?: string;
-                /** @description Order by `username`, `created`, `login`, `pastes`, or `storage`. */
+                /** @description Order by `username`, `created`, `login`, `pastes`, `storage` (pastes), `uploads`, or `upload_storage`. */
                 sort?: "created" | "modified" | "title" | "reads" | "expires" | "size";
                 /** @description Sort in `asc` or `desc` order. */
                 direction?: "asc" | "desc";
@@ -2688,6 +2736,76 @@ export interface operations {
             };
             /** @description Administrator with user:manage required */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    admin_bulk_users: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required for browser sessions */
+                "X-CSRF-Token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkUsers"];
+            };
+        };
+        responses: {
+            /** @description Accounts updated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Protected target or insufficient authority */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Invalid selection */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3064,6 +3182,76 @@ export interface operations {
             };
         };
     };
+    admin_sessions: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active sessions, most recently used first. Older sessions have no login IP or browser label. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSessionPage"];
+                };
+            };
+            /** @description Invalid parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrator browser session with access to this account required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Account or session unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     admin_revoke_user_sessions: {
         parameters: {
             query?: never;
@@ -3105,6 +3293,74 @@ export interface operations {
                 };
             };
             /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    admin_revoke_session: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: number;
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session signed out */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrator browser session with access to this account required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Account or session unavailable */
             404: {
                 headers: {
                     [name: string]: unknown;

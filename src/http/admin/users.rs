@@ -93,7 +93,7 @@ pub(crate) async fn admin_users(
     let sort = query.sort.as_deref().unwrap_or("username");
     if !matches!(
         sort,
-        "username" | "created" | "login" | "pastes" | "storage"
+        "username" | "created" | "login" | "pastes" | "storage" | "uploads" | "upload_storage"
     ) {
         return error(
             StatusCode::BAD_REQUEST,
@@ -121,6 +121,9 @@ pub(crate) async fn admin_users(
     match accounts::list_admin_users(
         &services.storage,
         &accounts::AdminUserListQuery {
+            password_change_required: query.password_change_required,
+            image_hosting: query.image_hosting,
+            file_hosting: query.file_hosting,
             search: query.search.as_deref(),
             role,
             enabled,
@@ -152,13 +155,16 @@ pub(crate) async fn admin_users(
 #[derive(Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub(crate) struct AdminUserQuery {
+    password_change_required: Option<bool>,
+    image_hosting: Option<bool>,
+    file_hosting: Option<bool>,
     /// Case-insensitive username search.
     search: Option<String>,
     /// Restrict results to `user`, `admin`, or `owner`.
     role: Option<String>,
     /// Restrict results to `enabled` or `disabled` accounts.
     status: Option<String>,
-    /// Order by `username`, `created`, `login`, `pastes`, or `storage`.
+    /// Order by `username`, `created`, `login`, `pastes`, `storage` (pastes), `uploads`, or `upload_storage`.
     sort: Option<String>,
     /// Sort in `asc` or `desc` order.
     direction: Option<String>,
@@ -519,5 +525,56 @@ pub(crate) async fn admin_set_hosting(
         &body.0,
     )
     .await;
+    HttpResponse::NoContent().finish()
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+struct BulkUsers {
+    #[schema(min_items = 1, max_items = 100)]
+    user_ids: Vec<i64>,
+    action: accounts::AccountAction,
+}
+
+#[utoipa::path(patch,path="/admin/users",tag="administration",description="Apply one action atomically to distinct ordinary users. Hosting actions leave the other permission and quota unchanged. Self, administrators and the owner are excluded.",params(("X-CSRF-Token"=Option<String>,Header,description="Required for browser sessions")),request_body=BulkUsers,
+responses((status=204,description="Accounts updated"),(status=400,description="Invalid request",body=crate::http::errors::ProblemDetails),(status=401,description="Authentication required",body=crate::http::errors::ProblemDetails),(status=403,description="Protected target or insufficient authority",body=crate::http::errors::ProblemDetails),(status=422,description="Invalid selection",body=crate::http::errors::ProblemDetails),(status=500,description="Internal error",body=crate::http::errors::ProblemDetails)),security(("sessionCookie"=[]),("bearerAuth"=[])))]
+#[patch("/admin/users")]
+pub(crate) async fn admin_bulk_users(
+    req: HttpRequest,
+    services: web::Data<PasteService>,
+    body: web::Json<BulkUsers>,
+) -> HttpResponse {
+    let actor = match principal(&services, &req)
+        .await
+        .and_then(|p| require_mutation(&services, &req, p))
+    {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    if let Err(e) = require_admin(&actor, "user:manage") {
+        return e;
+    }
+    if let Err(e) = accounts::bulk_accounts(
+        &services.storage,
+        actor.user_id().unwrap_or_default(),
+        &body.user_ids,
+        body.action,
+    )
+    .await
+    {
+        return domain_error(e);
+    }
+    for id in &body.user_ids {
+        let _ = crate::instance::audit::record(
+            &services.storage,
+            &actor,
+            "user.bulk_action",
+            "user",
+            Some(id.to_string()),
+            None,
+            serde_json::json!({"action":body.action}),
+        )
+        .await;
+    }
     HttpResponse::NoContent().finish()
 }

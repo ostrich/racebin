@@ -161,6 +161,7 @@ impl User {
 
 #[derive(Clone, Debug)]
 pub struct SessionUser {
+    pub session_id: i64,
     pub user: User,
     pub csrf_token: String,
     pub reauthenticated_at: Option<i64>,
@@ -311,6 +312,7 @@ pub async fn create_session(
     repo: &Database,
     verified: &VerifiedUser,
     remember: bool,
+    client: Option<(&str, &str)>,
 ) -> DomainResult<(String, String, i64)> {
     let token = random_token(64);
     let csrf = random_token(48);
@@ -327,14 +329,15 @@ pub async fn create_session(
         .await
         .map_err(DomainError::from)?;
     sqlx::query(
-        "INSERT INTO sessions(user_id,token_hash,csrf_token,created_at,expires_at,last_used_at,reauthenticated_at)
-         VALUES($1,$2,$3,$4,$5,$4,$4)",
+        "INSERT INTO sessions(user_id,token_hash,csrf_token,created_at,expires_at,last_used_at,reauthenticated_at,login_ip,client_label)
+         VALUES($1,$2,$3,$4,$5,$4,$4,$6,$7)",
     )
     .bind(user_id)
     .bind(hash(&token))
     .bind(&csrf)
     .bind(created_at)
     .bind(expires_at)
+.bind(client.map(|(ip,_)|ip)).bind(client.map(|(_,label)|label))
     .execute(&mut *tx)
     .await
     .map_err(DomainError::from)?;
@@ -396,6 +399,7 @@ pub async fn session_user(repo: &Database, token: &str) -> DomainResult<Option<S
         }
     }
     Ok(row.map(|value| SessionUser {
+        session_id: value.session_id,
         user: User {
             id: value.id,
             username: value.username,

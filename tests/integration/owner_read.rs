@@ -19,6 +19,7 @@ async fn owner_session_reads_do_not_increment_or_consume() {
     .await
     .unwrap();
     let owner = Principal::Session(accounts::SessionUser {
+        session_id: 0,
         user: accounts::User {
             id: 7,
             username: "private".to_string(),

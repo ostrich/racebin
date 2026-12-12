@@ -3,6 +3,8 @@ use super::*;
 mod admin_api_keys;
 mod instance;
 mod invitations;
+mod sessions;
+pub(crate) use sessions::*;
 mod user_security;
 mod users;
 
@@ -57,6 +59,9 @@ async fn require_manageable_key(
 
 pub(super) fn configure(config: &mut web::ServiceConfig) {
     config
+        .service(admin_sessions)
+        .service(admin_revoke_session)
+        .service(admin_bulk_users)
         .service(admin_users)
         .service(admin_summary)
         .service(admin_user)

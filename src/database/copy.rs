@@ -50,7 +50,7 @@ pub async fn copy_database(
             .await
             .map_err(|e| e.to_string())?;
     let sessions = sqlx::query(
-        "SELECT id,user_id,token_hash,csrf_token,created_at,expires_at,last_used_at,reauthenticated_at FROM sessions",
+        "SELECT id,user_id,token_hash,csrf_token,created_at,expires_at,last_used_at,reauthenticated_at,login_ip,client_label FROM sessions",
     )
     .fetch_all(&mut *source_tx)
     .await
@@ -188,8 +188,8 @@ pub async fn copy_database(
     }
     for row in sessions {
         sqlx::query(
-            "INSERT INTO sessions(id,user_id,token_hash,csrf_token,created_at,expires_at,last_used_at,reauthenticated_at)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+            "INSERT INTO sessions(id,user_id,token_hash,csrf_token,created_at,expires_at,last_used_at,reauthenticated_at,login_ip,client_label)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
         )
         .bind(row.try_get::<i64, _>("id").map_err(|e| e.to_string())?)
         .bind(
@@ -217,7 +217,8 @@ pub async fn copy_database(
                 .map_err(|e| e.to_string())?,
         )
         .bind(row.try_get::<Option<i64>, _>("reauthenticated_at").map_err(|e| e.to_string())?)
-        .execute(&mut *tx)
+        .bind(row.try_get::<Option<String>,_>("login_ip").map_err(|e|e.to_string())?)
+.bind(row.try_get::<Option<String>,_>("client_label").map_err(|e|e.to_string())?).execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
     }

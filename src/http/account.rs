@@ -223,8 +223,13 @@ pub(crate) async fn login(
             {
                 return domain_error(error);
             }
-            match accounts::create_session(&services.storage, &user, body.remember.unwrap_or(false))
-                .await
+            match accounts::create_session(
+                &services.storage,
+                &user,
+                body.remember.unwrap_or(false),
+                Some((&client, &client_label(&req))),
+            )
+            .await
             {
                 Ok((token, csrf, _)) => HttpResponse::Ok()
                     .cookie(cookies::session_cookie(
@@ -495,7 +500,14 @@ pub(crate) async fn redeem_invitation(
     let username = body.username.clone();
     let password = body.password.clone();
     match accounts::redeem_invitation(&services.storage, &token, &username, &password).await {
-        Ok(user) => match accounts::create_session(&services.storage, &user, false).await {
+        Ok(user) => match accounts::create_session(
+            &services.storage,
+            &user,
+            false,
+            Some((&client, &client_label(&req))),
+        )
+        .await
+        {
             Ok((session, csrf, _)) => HttpResponse::Created()
                 .cookie(cookies::session_cookie(session, false))
                 .json(contract::SessionCreatedResponse {
@@ -518,4 +530,43 @@ pub(crate) async fn redeem_invitation(
             domain_error(value)
         }
     }
+}
+
+// Only persist coarse, allowlisted family names. These are hints, never identity.
+fn client_label(req: &HttpRequest) -> String {
+    let ua = req
+        .headers()
+        .get(header::USER_AGENT)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("");
+    let family = |pairs: &[(&str, &'static str)], fallback: &'static str| {
+        pairs
+            .iter()
+            .find(|(key, _)| ua.contains(key))
+            .map_or(fallback, |(_, name)| *name)
+    };
+    let browser = family(
+        &[
+            ("Edg", "Edge"),
+            ("OPR/", "Opera"),
+            ("Firefox/", "Firefox"),
+            ("FxiOS", "Firefox"),
+            ("Chrome/", "Chrome"),
+            ("CriOS", "Chrome"),
+            ("Safari/", "Safari"),
+        ],
+        "Unknown browser",
+    );
+    let os = family(
+        &[
+            ("iPhone", "iOS"),
+            ("iPad", "iPadOS"),
+            ("Android", "Android"),
+            ("Windows", "Windows"),
+            ("Macintosh", "macOS"),
+            ("Linux", "Linux"),
+        ],
+        "Unknown OS",
+    );
+    format!("{browser} · {os}")
 }

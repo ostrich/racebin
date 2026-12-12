@@ -55,6 +55,7 @@ pub(super) fn operation_scopes(operation_id: &str) -> &'static [&'static str] {
         "list_keys" | "create_key" | "update_key" | "delete_key" => &["api_key:manage"],
         "admin_pastes" => &["paste:manage"],
         "admin_set_hosting"
+        | "admin_bulk_users"
         | "admin_users"
         | "admin_summary"
         | "admin_user"

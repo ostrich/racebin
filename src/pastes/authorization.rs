@@ -160,6 +160,7 @@ mod tests {
     fn owner_permissions_are_a_strict_session_only_superset() {
         let session = |is_owner| {
             Principal::Session(SessionUser {
+                session_id: 0,
                 user: User {
                     id: 1,
                     username: "operator".into(),

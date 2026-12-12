@@ -74,7 +74,7 @@ async fn api_responses_are_not_cacheable() {
         .await
         .unwrap()
         .unwrap();
-    let (session, csrf, _) = accounts::create_session(&repo, &verified, false)
+    let (session, csrf, _) = accounts::create_session(&repo, &verified, false, None)
         .await
         .unwrap();
     let response = test::call_service(

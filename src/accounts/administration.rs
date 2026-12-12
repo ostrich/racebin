@@ -130,6 +130,9 @@ CAST(COALESCE((SELECT sum(size_bytes) FROM uploads b WHERE b.owner_id=u.id),0) A
 }
 
 pub struct AdminUserListQuery<'a> {
+    pub password_change_required: Option<bool>,
+    pub image_hosting: Option<bool>,
+    pub file_hosting: Option<bool>,
     pub search: Option<&'a str>,
     pub role: Option<&'a str>,
     pub enabled: Option<bool>,
@@ -152,15 +155,17 @@ pub async fn list_admin_users(
     let enabled_value = query.enabled.map_or(-1, i64::from);
     let count_where = " WHERE ($1='' OR LOWER(u.username) LIKE $1 ESCAPE '\\')
         AND ($2='' OR ($2='owner' AND u.is_owner=1) OR ($2<>'owner' AND u.role=$2 AND u.is_owner=0))
-        AND ($3=-1 OR u.enabled=$3)";
+        AND ($3=-1 OR u.enabled=$3) AND ($4=-1 OR u.password_change_required=$4) AND ($5=-1 OR u.image_hosting=$5) AND ($6=-1 OR u.file_hosting=$6)";
     let list_where = " WHERE ($2='' OR LOWER(u.username) LIKE $2 ESCAPE '\\')
         AND ($3='' OR ($3='owner' AND u.is_owner=1) OR ($3<>'owner' AND u.role=$3 AND u.is_owner=0))
-        AND ($4=-1 OR u.enabled=$4)";
+        AND ($4=-1 OR u.enabled=$4) AND ($5=-1 OR u.password_change_required=$5) AND ($6=-1 OR u.image_hosting=$6) AND ($7=-1 OR u.file_hosting=$7)";
     let sort_field = match query.sort {
         "created" => "u.created_at",
         "login" => "COALESCE(u.last_login_at,0)",
         "pastes" => "paste_count",
         "storage" => "storage_bytes",
+        "uploads" => "upload_count",
+        "upload_storage" => "upload_bytes",
         _ => "LOWER(u.username)",
     };
     let direction = if query.descending { "DESC" } else { "ASC" };
@@ -171,10 +176,13 @@ pub async fn list_admin_users(
     .bind(search_value)
     .bind(role_value)
     .bind(enabled_value)
+    .bind(query.password_change_required.map_or(-1, i64::from))
+    .bind(query.image_hosting.map_or(-1, i64::from))
+    .bind(query.file_hosting.map_or(-1, i64::from))
     .fetch_one(repo.pool());
 
     let sql = format!(
-        "{}{list_where} ORDER BY {sort_field} {direction},u.id {direction} LIMIT $5 OFFSET $6",
+        "{}{list_where} ORDER BY {sort_field} {direction},u.id {direction} LIMIT $8 OFFSET $9",
         admin_user_query(repo)
     );
     let items = sqlx::query_as(sqlx::AssertSqlSafe(sql))
@@ -182,6 +190,9 @@ pub async fn list_admin_users(
         .bind(search_value)
         .bind(role_value)
         .bind(enabled_value)
+        .bind(query.password_change_required.map_or(-1, i64::from))
+        .bind(query.image_hosting.map_or(-1, i64::from))
+        .bind(query.file_hosting.map_or(-1, i64::from))
         .bind(i64::from(query.page_size))
         .bind(i64::from(query.page.saturating_sub(1)) * i64::from(query.page_size))
         .fetch_all(repo.pool());
@@ -248,6 +259,16 @@ async fn update_user_with_authority(
             authority.require_current_owner(repo, &mut tx).await?;
         }
     }
+    apply_update(repo, &mut tx, id, enabled, admin).await?;
+    tx.commit().await.map_err(DomainError::from)
+}
+async fn apply_update(
+    repo: &Database,
+    tx: &mut sqlx::Transaction<'_, sqlx::Any>,
+    id: i64,
+    enabled: Option<bool>,
+    admin: Option<bool>,
+) -> DomainResult<()> {
     let lock = if repo.kind() == DatabaseKind::Postgres {
         " FOR UPDATE"
     } else {
@@ -257,7 +278,7 @@ async fn update_user_with_authority(
         "SELECT role,enabled,is_owner FROM users WHERE id=$1{lock}"
     )))
     .bind(id)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await
     .map_err(DomainError::from)?;
     let (current_role, currently_enabled, is_owner) =
@@ -267,7 +288,7 @@ async fn update_user_with_authority(
     if current.enabled_admin() && !next.enabled_admin() {
         let admins: i64 =
             sqlx::query_scalar("SELECT count(*) FROM users WHERE role='admin' AND enabled=1")
-                .fetch_one(&mut *tx)
+                .fetch_one(&mut **tx)
                 .await
                 .map_err(DomainError::from)?;
         next.require_successor(admins)?;
@@ -276,7 +297,7 @@ async fn update_user_with_authority(
         .bind(id)
         .bind(i64::from(next.enabled()))
         .bind(if next.admin() { "admin" } else { "user" })
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await
         .map_err(DomainError::from)?;
     if result.rows_affected() == 0 {
@@ -285,12 +306,12 @@ async fn update_user_with_authority(
     if !next.enabled() {
         sqlx::query("DELETE FROM sessions WHERE user_id=$1")
             .bind(id)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await
             .map_err(DomainError::from)?;
         sqlx::query("DELETE FROM password_reset_tokens WHERE user_id=$1")
             .bind(id)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await
             .map_err(DomainError::from)?;
     }
@@ -303,11 +324,90 @@ async fn update_user_with_authority(
              )",
         )
         .bind(id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await
         .map_err(DomainError::from)?;
     }
-    tx.commit().await.map_err(DomainError::from)
+    Ok(())
+}
+
+#[derive(serde::Deserialize, serde::Serialize, utoipa::ToSchema, Clone, Copy, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountAction {
+    Enable,
+    Disable,
+    SignOut,
+    EnableImages,
+    DisableImages,
+    EnableFiles,
+    DisableFiles,
+}
+
+pub async fn bulk_accounts(
+    repo: &Database,
+    actor: i64,
+    ids: &[i64],
+    action: AccountAction,
+) -> DomainResult<()> {
+    let mut sorted = ids.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    if sorted.is_empty() || sorted.len() > 100 || sorted.len() != ids.len() || sorted[0] < 1 {
+        return Err(DomainError::validation("Select 1 to 100 distinct accounts"));
+    }
+    let _guard = repo.lock_writes().await;
+    let mut tx = repo.pool().begin().await?;
+    let sql = if repo.kind() == DatabaseKind::Postgres {
+        "SELECT role,is_owner FROM users WHERE id=$1 FOR UPDATE"
+    } else {
+        "SELECT role,is_owner FROM users WHERE id=$1"
+    };
+    for id in sorted {
+        let target: Option<(String, i64)> = sqlx::query_as(sql)
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if id == actor || !matches!(target,Some((role,0)) if role=="user") {
+            return Err(DomainError::forbidden_code(
+                "protected_account",
+                "Bulk actions require ordinary user accounts",
+            ));
+        }
+        match action {
+            AccountAction::Enable | AccountAction::Disable => {
+                apply_update(
+                    repo,
+                    &mut tx,
+                    id,
+                    Some(matches!(action, AccountAction::Enable)),
+                    None,
+                )
+                .await?
+            }
+            AccountAction::SignOut => {
+                sqlx::query("DELETE FROM sessions WHERE user_id=$1")
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+            AccountAction::EnableImages | AccountAction::DisableImages => {
+                sqlx::query("UPDATE users SET image_hosting=$2 WHERE id=$1")
+                    .bind(id)
+                    .bind(i64::from(matches!(action, AccountAction::EnableImages)))
+                    .execute(&mut *tx)
+                    .await?;
+            }
+            AccountAction::EnableFiles | AccountAction::DisableFiles => {
+                sqlx::query("UPDATE users SET file_hosting=$2 WHERE id=$1")
+                    .bind(id)
+                    .bind(i64::from(matches!(action, AccountAction::EnableFiles)))
+                    .execute(&mut *tx)
+                    .await?;
+            }
+        }
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 pub async fn transfer_ownership(

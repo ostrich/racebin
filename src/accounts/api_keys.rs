@@ -256,6 +256,7 @@ pub async fn authenticate(repo: &Database, token: &str) -> DomainResult<Option<A
 }
 
 pub struct ApiKeyListQuery<'a> {
+    pub scope: Option<&'a str>,
     pub user_id: Option<i64>,
     pub include_privileged: bool,
     pub search: Option<&'a str>,
@@ -292,7 +293,7 @@ pub async fn list_page(
         AND ($2=1 OR u.id IS NULL OR (u.role<>'admin' AND u.is_owner=0))
         AND ($3='' OR LOWER(k.name) LIKE $3 ESCAPE '\\' OR LOWER(k.token_prefix) LIKE $3 ESCAPE '\\' OR LOWER(COALESCE(u.username,'')) LIKE $3 ESCAPE '\\'
              OR EXISTS (SELECT 1 FROM api_key_scopes s WHERE s.api_key_id=k.id AND LOWER(s.scope) LIKE $3 ESCAPE '\\'))
-        AND ($4=-1 OR k.enabled=$4)";
+        AND ($4=-1 OR k.enabled=$4) AND ($5='' OR EXISTS (SELECT 1 FROM api_key_scopes s WHERE s.api_key_id=k.id AND s.scope=$5))";
     let total_items = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM api_keys k LEFT JOIN users u ON u.id=k.user_id{where_clause}"
     )))
@@ -300,6 +301,7 @@ pub async fn list_page(
     .bind(privileged)
     .bind(&search)
     .bind(enabled_value)
+    .bind(query.scope.unwrap_or_default())
     .fetch_one(repo.pool());
     let sort_field = match query.sort {
         "name" => "LOWER(k.name)",
@@ -311,7 +313,7 @@ pub async fn list_page(
     let sql = sqlx::AssertSqlSafe(format!(
         "SELECT k.id,k.user_id,k.name,k.token_prefix,k.created_at,k.last_used_at,k.enabled,u.username AS owner_username
          FROM api_keys k LEFT JOIN users u ON u.id=k.user_id{where_clause}
-         ORDER BY {sort_field} {direction},k.id {direction} LIMIT $5 OFFSET $6"
+         ORDER BY {sort_field} {direction},k.id {direction} LIMIT $6 OFFSET $7"
     ));
     // Scope loading depends on the page IDs, not on the independent count.
     let items = async {
@@ -320,6 +322,7 @@ pub async fn list_page(
             .bind(privileged)
             .bind(&search)
             .bind(enabled_value)
+            .bind(query.scope.unwrap_or_default())
             .bind(i64::from(query.page_size))
             .bind(i64::from(query.page.saturating_sub(1)) * i64::from(query.page_size))
             .fetch_all(repo.pool())

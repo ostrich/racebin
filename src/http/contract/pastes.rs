@@ -176,6 +176,8 @@ pub(crate) struct PasteResource {
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
 pub(crate) struct PasteSummary {
+    /// Opaque entity tag for If-Match, including quotes.
+    pub etag: String,
     pub id: String,
     #[schema(format = "uri-reference")]
     pub url: String,
@@ -469,6 +471,7 @@ pub(crate) fn summary(
         }
     });
     PasteSummary {
+        etag: etag(&paste),
         id: paste.id.clone(),
         url: absolute(request, &format!("/pastes/{}", paste.id)),
         title: paste.title,
