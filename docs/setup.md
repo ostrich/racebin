@@ -385,7 +385,23 @@ headers from an untrusted upstream.
 - [Architecture](architecture.md)
 - [Development and testing](testing.md)
 
-## Standalone hosting
+## Administration
+
+Administration opens on **Users**. Select a username to review the account,
+its content, hosting usage and active sessions. New browser sessions store
+the login IP (using the trusted proxy configuration above) and a coarse
+browser/OS label until the session record is removed. Older sessions have
+no such details. Activity timestamps refresh at most every five minutes.
+These hints do not identify a device reliably. Only the site owner can
+inspect sessions belonging to administrators. Signing out the current
+session returns you to login.
+
+Bulk actions affect only selected rows on the current page. Account changes
+are all-or-nothing and exclude privileged accounts. Content removal, key
+disabling and invitation revocation can partially succeed; review the
+refreshed list before retrying.
+
+### Standalone hosting
 
 Under **Admin → Users**, select an account and enable image hosting, file
 hosting or both. Both start off even for administrators. The shared quota

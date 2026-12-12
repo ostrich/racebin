@@ -544,8 +544,13 @@ filtering, ordering, counting, and slicing in SQL. The browser stores those
 parameters in the route query string and renders the shared pagination control.
 Administrative rows carry the display data they require, such as an owner
 username, rather than making the UI fetch an unbounded related collection and
-join it in memory. Dashboard totals come from a purpose-built aggregate summary
-endpoint. Small navigation collections, currently folders, are capped and
+join it in memory. Administration opens on Users. The section layout, filter controls and
+page-local selection are shared across management routes. The aggregate summary
+remains available for API clients. Account batches run in one transaction,
+whereas independent per-resource mutations report partial failures. Session
+details require a managing browser session; listing paginates the capped set of
+20 active sessions. Only the login address and coarse client label are stored,
+not the original user-agent string. Small navigation collections, currently folders, are capped and
 publish their limit through server capabilities.
 
 Notable browser-side technologies are:

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { listAdminPastes } from "../../api";
+  import BulkList from "../../components/BulkList.svelte";
+  import { deletePaste, listAdminPastes } from "../../api";
   import AdminLayout from "../../components/AdminLayout.svelte";
   import Pagination from "../../components/Pagination.svelte";
   import PasteFilters from "../../components/PasteFilters.svelte";
@@ -53,9 +54,11 @@
         .map((paste) => [paste.owner_id!, paste.owner_username!]) ?? []
     )
   );
+  let revision = $state(0);
   const pageLoader = createPageLoader();
 
   $effect(() => {
+    void revision;
     const requestedQuery = new URLSearchParams(query);
     loading = true;
     const requestedPastePath = pastePath(requestedQuery);
@@ -72,6 +75,11 @@
         ),
       {
         success: (result) => {
+          if (result.page > 1 && !result.items.length) {
+            requestedQuery.set("page", String(Math.max(1, result.total_pages)));
+            void navigate("/admin/pastes?" + requestedQuery, { replace: true });
+            return;
+          }
           page = result;
           appliedQuery = requestedQuery;
           error = "";
@@ -110,16 +118,33 @@
 <AdminLayout title="All pastes" loading={loading && !page}>
   <PasteFilters params={appliedQuery} mode="admin" {ownerNames} />
   {#if page}
-    <PasteRows
+    <BulkList
       items={page.items}
-      context="admin"
-      manage
-      filterable
-      {ownerNames}
-      totalItems={page.total_items}
-      onremoved={pasteRemoved}
-    />
-    <Pagination {page} params={appliedQuery} />
+      total={page.total_items}
+      noun="paste"
+      actions={[
+        {
+          label: "Delete pastes",
+          message: "Permanently delete these pastes and their attachments.",
+          each: async (p) => {
+            if (!p._etag) throw new Error("Missing revision");
+            await deletePaste(p.id, p._etag);
+          }
+        }
+      ]}
+      refresh={() => revision++}
+      >{#snippet children(checkbox)}
+        <PasteRows
+          {checkbox}
+          items={page?.items ?? []}
+          context="admin"
+          manage
+          filterable
+          {ownerNames}
+          onremoved={pasteRemoved}
+        />
+      {/snippet}</BulkList
+    ><Pagination {page} params={appliedQuery} />
   {:else if error}<div class="empty compact"><p>{error}</p></div>
   {:else}<p class="muted">Loading pastes…</p>{/if}
 </AdminLayout>

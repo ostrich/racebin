@@ -19,7 +19,7 @@
     folderNames,
     view = "normal",
     context = "public",
-    totalItems,
+    checkbox,
     onremoved
   }: {
     items: Paste[];
@@ -31,7 +31,7 @@
     folderNames?: Map<number, string>;
     view?: PasteListView;
     context?: "public" | "workspace" | "admin";
-    totalItems?: number;
+    checkbox?: import("svelte").Snippet<[Paste]>;
     onremoved?: (paste: Paste) => void;
   } = $props();
 
@@ -106,9 +106,7 @@
   <div class:admin-paste-table={context === "admin"}>
     {#if context === "admin"}
       <div class="admin-paste-head" aria-hidden="true">
-        <span
-          >Paste{#if totalItems !== undefined}<small>{totalItems} total</small>{/if}</span
-        >
+        <span>Paste</span>
         <span>Owner</span><span>Details</span><span>Actions</span>
       </div>
     {/if}
@@ -126,6 +124,7 @@
         >
           {#if context === "admin"}
             <div class="paste-row-identity">
+              {#if checkbox}<div class="admin-row-check">{@render checkbox(paste)}</div>{/if}
               <Link class="paste-title" href={`/pastes/${paste.id}`}
                 >{pasteDisplayTitle(paste)}</Link
               >

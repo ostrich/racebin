@@ -3,18 +3,18 @@
   import { onMount } from "svelte";
   import {
     setHosting,
-    createPasswordReset,
     getAdminUser,
     revokeUserApiKeys,
-    revokeUserSessions,
     updateAdminUser,
     updateAdminUserRole,
     transferOwnership,
     reauthenticate,
     type UserUpdate
   } from "../../api";
-  import Icon from "../../components/Icon.svelte";
-  import AdminNav from "../../components/AdminNav.svelte";
+  import AccountSessions from "./AccountSessions.svelte";
+  import RecoveryLink from "./RecoveryLink.svelte";
+  import AdminLayout from "../../components/AdminLayout.svelte";
+  import { useDirtyForm } from "../../app/dirtyForm";
   import PasswordConfirmDialog from "../../components/PasswordConfirmDialog.svelte";
   import Link from "../../components/Link.svelte";
   import { formatByteSize, formatDate } from "../../format";
@@ -33,28 +33,56 @@
   let passwordDialog: PasswordConfirmDialog;
   let canManage = $derived(user?.role === "user" || $appState.session.user?.role === "owner");
 
-  async function saveHosting(event: SubmitEvent) {
+  let images = $state(false),
+    files = $state(false),
+    quota = $state(0);
+  const owner = $derived($appState.session.user?.role === "owner");
+  const hostingDirty = $derived(
+    user &&
+      (user.image_hosting !== images ||
+        user.file_hosting !== files ||
+        user.upload_quota_bytes !== Math.round(quota * 1048576))
+  );
+  useDirtyForm(() =>
+    Boolean(hostingDirty || (user && user.role !== "owner" && role !== user.role))
+  );
+  function resetHosting() {
+    if (!user) return;
+    images = user.image_hosting;
+    files = user.file_hosting;
+    quota = user.upload_quota_bytes / 1048576;
+  }
+  async function saveHosting(e: SubmitEvent) {
+    e.preventDefault();
     if (!user || busy) return;
-    const fields = new FormData(event.currentTarget as HTMLFormElement);
-    const id = user.id;
     busy = true;
     try {
-      await setHosting(id, {
-        image_hosting: fields.has("images"),
-        file_hosting: fields.has("files"),
-        upload_quota_bytes: Math.round(Number(fields.get("quota")) * 1048576)
+      await setHosting(user.id, {
+        image_hosting: images,
+        file_hosting: files,
+        upload_quota_bytes: Math.round(quota * 1048576)
       });
+      user.image_hosting = images;
+      user.file_hosting = files;
+      user.upload_quota_bytes = Math.round(quota * 1048576);
       showNotice("Hosting permissions saved.");
-      await Promise.all([load(), id === $appState.session.user?.id ? refreshSession() : null]);
+      if (user.id === $appState.session.user?.id)
+        await refreshSession().catch(() =>
+          showNotice("Hosting saved. Reload to refresh your account.", "error")
+        );
     } catch (e) {
       showNotice(e instanceof Error ? e.message : "Unable to update hosting", "error");
     } finally {
       busy = false;
     }
   }
-  async function load(): Promise<void> {
+  async function load() {
+    const first = !user;
     user = await getAdminUser(userId);
-    role = user.role === "owner" ? "admin" : user.role;
+    if (first) {
+      resetHosting();
+      role = user.role === "owner" ? "admin" : user.role;
+    }
   }
   onMount(() => {
     void load()
@@ -79,40 +107,25 @@
     }
   }
 
-  async function resetLink(): Promise<void> {
-    if (!user) return;
-    try {
-      const result = await createPasswordReset(user.id);
-      await navigator.clipboard.writeText(new URL(result.url, location.origin).href);
-      showNotice("Password reset link copied.");
-    } catch (reason) {
-      showNotice(reason instanceof Error ? reason.message : "Unable to create reset link", "error");
-    }
-  }
-
-  async function revoke(kind: "sessions" | "api-keys", label: string): Promise<void> {
+  async function revokeKeys() {
     if (
       !user ||
       !(await confirmAction({
-        title: `${label}?`,
-        message: `Apply this action to ${user.username}?`,
-        confirmLabel: label,
-        dangerous: true
+        title: "Revoke all API keys?",
+        message: "All API clients using keys for " + user.username + " will lose access.",
+        dangerous: true,
+        confirmLabel: "Revoke all keys"
       }))
     )
       return;
     try {
-      await (kind === "sessions" ? revokeUserSessions(user.id) : revokeUserApiKeys(user.id));
+      await revokeUserApiKeys(user.id);
       await load();
-      showNotice(`${label} completed.`);
-    } catch (reason) {
-      showNotice(
-        reason instanceof Error ? reason.message : `Unable to ${label.toLowerCase()}`,
-        "error"
-      );
+      showNotice("API keys revoked.");
+    } catch (e) {
+      showNotice(e instanceof Error ? e.message : "Revocation failed", "error");
     }
   }
-
   async function toggleEnabled(): Promise<void> {
     if (!user) return;
     if (
@@ -180,164 +193,146 @@
 </script>
 
 <PasswordConfirmDialog bind:this={passwordDialog} />
-
-<section class="page-layout">
-  {#if error}<section class="empty">
-      <h1>Unable to load user</h1>
-      <p>{error}</p>
-      <Link class="button" href="/admin/users">Back to users</Link>
-    </section>
-  {:else if !user}<p class="muted">Loading user…</p>
-  {:else}
-    <div class="page-heading">
-      <div>
-        <h1>{user.username}</h1>
-      </div>
-      <div class="page-heading-actions">
-        <Link class="button" href={`/admin/pastes?owner_id=${user.id}`}>View pastes</Link>
-      </div>
-      <div class="page-heading-details badge-group">
-        <span class="badge"
-          >{user.role === "owner"
-            ? "Owner"
-            : user.role === "admin"
-              ? "Administrator"
-              : "User"}</span
-        ><span class:danger={!user.enabled} class="badge"
-          >{user.enabled ? "Enabled" : "Disabled"}</span
-        >
-      </div>
-    </div>
-    <div class="section-layout">
-      <AdminNav />
-      <div class="section-content">
-        <div class="admin-user-metrics">
-          <article class="panel">
-            <span>Pastes</span><strong>{user.paste_count}</strong><small
-              >{formatByteSize(user.storage_bytes)} stored</small
+<AdminLayout title={user?.username ?? "User"} loading={!user && !error} {error}>
+  {#snippet actions()}<Link class="button" href="/admin/users">Back to users</Link>{/snippet}
+  {#if user}
+    <div class="management">
+      <section class="management-section">
+        <h2>Account</h2>
+        <div class="management-line">
+          <div>
+            <strong
+              >{user.role === "owner" ? "Owner" : user.role === "admin" ? "Administrator" : "User"} ·
+              {user.enabled ? "Enabled" : "Disabled"}</strong
             >
-          </article>
-          <article class="panel">
-            <span>Sessions</span><strong>{user.active_session_count}</strong><small>active</small>
-          </article>
-          <article class="panel">
-            <span>API keys</span><strong>{user.active_api_key_count}</strong><small
-              >{user.api_key_count} total</small
+            <small
+              >Joined {formatDate(user.created_at)} · Last login {user.last_login_at
+                ? formatDate(user.last_login_at)
+                : "never"}</small
             >
-          </article>
-          <article class="panel">
-            <span>Last login</span><strong class="metric-date"
-              >{user.last_login_at ? formatDate(user.last_login_at) : "Never"}</strong
-            ><small>Joined {formatDate(user.created_at)}</small>
-          </article>
-        </div>
-        <div class="admin-user-panels">
-          <section class="panel stack">
-            <h2>Account access</h2>
-            <p class="muted">Control whether this account can sign in.</p>
-            {#if $appState.session.user?.role === "owner" && user.role !== "owner"}<div
-                class="admin-user-access"
+          </div>
+          {#if owner && user.role !== "owner"}<div class="actions">
+              <label class="field"
+                ><span>Role</span><select bind:value={role}
+                  ><option value="user">User</option><option value="admin">Administrator</option
+                  ></select
+                ></label
+              ><button class="button" disabled={busy || role === user.role} onclick={saveRole}
+                >Save role</button
               >
-                <label class="field"
-                  ><span>Role</span><select bind:value={role}
-                    ><option value="user">User</option><option value="admin">Administrator</option
-                    ></select
-                  ></label
-                ><button
-                  class="button"
-                  type="button"
-                  disabled={busy || role === user.role}
-                  onclick={saveRole}>Save role</button
-                >
-              </div>{/if}
-            {#if !canManage}<p class="notice">
-                Only the owner can change an administrator account.
-              </p>{/if}
-            <button
-              class:danger={user.enabled}
+            </div>{/if}
+        </div>
+        {#if !canManage}<p class="muted">Only the owner can manage administrator accounts.</p>{/if}
+      </section>
+      <section class="management-section">
+        <h2>Content</h2>
+        <div class="management-line">
+          <span
+            >{user.paste_count}
+            {user.paste_count === 1 ? "paste" : "pastes"} · {formatByteSize(user.storage_bytes)} including
+            attachments</span
+          ><Link href={"/admin/pastes?owner_id=" + user.id}>View pastes</Link>
+        </div>
+        <div class="management-line">
+          <span
+            >{user.upload_count}
+            {user.upload_count === 1 ? "upload" : "uploads"} · {formatByteSize(
+              user.upload_bytes
+            )}</span
+          ><Link href={"/admin/uploads?owner_id=" + user.id}>View uploads</Link>
+        </div>
+      </section>
+      <form class="management-section" onsubmit={saveHosting} inert={busy}>
+        <h2>Hosting</h2>
+        <div>
+          <p>
+            {formatByteSize(user.upload_bytes)} of {formatByteSize(user.upload_quota_bytes)} used
+          </p>
+          <meter
+            aria-label="Storage usage"
+            min="0"
+            max={Math.max(1, user.upload_quota_bytes)}
+            value={Math.min(user.upload_bytes, user.upload_quota_bytes)}
+          ></meter>
+        </div>
+        <div class="management-line">
+          <div>
+            <label class="check"
+              ><input type="checkbox" bind:checked={images} disabled={!canManage} /> Image hosting</label
+            >
+            <label class="check"
+              ><input type="checkbox" bind:checked={files} disabled={!canManage} /> File hosting</label
+            >
+          </div>
+          <label class="field"
+            ><span>Shared upload quota (MiB)</span><input
+              type="number"
+              min="0"
+              step="any"
+              bind:value={quota}
+              required
+              disabled={!canManage}
+            /></label
+          >
+        </div>
+        <p class="muted">
+          Disabling hosting stops new uploads only. Paste attachments are separate.
+        </p>
+        {#if hostingDirty}<div class="actions">
+            <button class="button primary">Save hosting</button><button
               class="button"
               type="button"
-              disabled={busy || !canManage}
-              onclick={toggleEnabled}>{user.enabled ? "Disable account" : "Enable account"}</button
+              onclick={resetHosting}>Discard changes</button
             >
-            {#if $appState.session.user?.role === "owner" && user.role === "admin"}<button
-                class="button danger"
-                type="button"
-                onclick={makeOwner}>Transfer ownership to this administrator</button
-              >{/if}
-          </section>
-          <section class="panel stack">
-            <h2>Security</h2>
-            <p class="muted">
-              Recovery links are valid once for one hour. Resetting a password signs out every
-              existing session.
-            </p>
-            <div class="admin-security-actions">
-              <button class="button" type="button" disabled={!canManage} onclick={resetLink}
-                ><Icon name="link-2" /> Create and copy reset link</button
+          </div>{/if}
+      </form>
+      {#if canManage}
+        {#key user.enabled}<AccountSessions {userId} username={user.username} />{/key}
+        <section class="management-section">
+          <h2>API keys</h2>
+          <div class="management-line">
+            <span>{user.active_api_key_count} active · {user.api_key_count} total</span>
+            <div class="actions">
+              <Link href={"/admin/api-keys?owner_id=" + userId}>View API keys</Link
+              >{#if user.api_key_count}<button class="button danger" onclick={revokeKeys}
+                  >Revoke all API keys</button
+                >{/if}
+            </div>
+          </div>
+        </section>
+        {#if user.enabled}<section class="management-section">
+            <h2>Account recovery</h2>
+            <div class="management-line">
+              <div>
+                {#if user.password_change_required}<strong>Password change required</strong
+                  >{/if}<small>Resetting the password signs out all sessions.</small>
+              </div>
+              <RecoveryLink {userId} />
+            </div>
+          </section>{/if}
+        {#if user.role !== "owner"}<section class="management-section">
+            <h2>Account access</h2>
+            <div class="management-line">
+              <span
+                >{user.enabled
+                  ? "Block sign-in and end all sessions."
+                  : "Restore access to this account."}</span
               ><button
                 class="button"
-                type="button"
-                disabled={!canManage}
-                onclick={() => revoke("sessions", "Sign out all sessions")}
-                >Sign out everywhere</button
-              ><button
-                class="button danger"
-                type="button"
-                disabled={!canManage}
-                onclick={() => revoke("api-keys", "Revoke all API keys")}
-                >Revoke all API keys</button
+                class:danger={user.enabled}
+                disabled={busy}
+                onclick={toggleEnabled}
+                >{user.enabled ? "Disable account" : "Enable account"}</button
               >
             </div>
-          </section>
-        </div>
-        <form
-          class="panel stack"
-          onsubmit={(event) => {
-            event.preventDefault();
-            void saveHosting(event);
-          }}
-        >
-          <h2>Hosting</h2>
-          <p>{user.upload_count ?? 0} uploads · {formatByteSize(user.upload_bytes ?? 0)} used</p>
-          <div class="settings-grid">
-            <label class="check"
-              ><input
-                type="checkbox"
-                name="images"
-                checked={user.image_hosting}
-                disabled={!canManage}
-              /> Image hosting</label
-            >
-            <label class="check"
-              ><input
-                type="checkbox"
-                name="files"
-                checked={user.file_hosting}
-                disabled={!canManage}
-              /> File hosting</label
-            >
-            <label class="field"
-              ><span>Shared upload quota (MiB)</span><input
-                name="quota"
-                type="number"
-                step="any"
-                min="0"
-                value={(user.upload_quota_bytes ?? 5368709120) / 1048576}
-                required
-                disabled={!canManage}
-              /></label
-            >
-          </div>
-          <p class="muted">
-            Disabling hosting stops new uploads only. Paste attachments are separate.
-          </p>
-          <div class="actions">
-            {#if canManage}<button class="button" disabled={busy}>Save hosting</button>{/if}
-            <Link href={`/admin/uploads?owner_id=${user.id}`}>View uploads</Link>
-          </div>
-        </form>
-      </div>
+            {#if owner && user.enabled && user.role === "admin"}<div class="management-line">
+                <span>You will remain an administrator.</span><button
+                  class="button danger"
+                  onclick={makeOwner}>Transfer ownership</button
+                >
+              </div>{/if}
+          </section>{/if}
+      {/if}
     </div>
   {/if}
-</section>
+</AdminLayout>

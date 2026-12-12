@@ -1,70 +1,75 @@
 <script lang="ts">
   import { listAuditEvents, type AuditEvent } from "../../api";
   import AdminLayout from "../../components/AdminLayout.svelte";
-  import Icon from "../../components/Icon.svelte";
   import Pagination from "../../components/Pagination.svelte";
   import { formatDate } from "../../format";
-  import { createPageLoader } from "../../app/pageLoader";
-  import { navigate } from "../../navigation";
-  import type { Page } from "../../types";
+  import { adminCollection } from "./collection.svelte";
+  import AdminFilters from "../../components/AdminFilters.svelte";
+  import Link from "../../components/Link.svelte";
 
   let { query }: { query: URLSearchParams } = $props();
-  let page = $state<Page<AuditEvent> | null>(null);
-  let error = $state("");
-  let search = $state("");
-  const pageLoader = createPageLoader();
 
-  $effect(() => {
-    const source = new URLSearchParams(query);
-    source.set("page_size", "25");
-    search = query.get("search") ?? "";
-    return pageLoader.load(() => listAuditEvents(source), {
-      success: (value) => {
-        page = value;
-        error = "";
-      },
-      failure: (reason) => {
-        error = reason instanceof Error ? reason.message : "Unable to load audit log";
-      }
-    });
-  });
-
-  async function applySearch(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    const params = new URLSearchParams(query);
-    if (search.trim()) params.set("search", search.trim());
-    else params.delete("search");
-    params.delete("page");
-    await navigate(`/admin/audit?${params}`);
+  const collection = adminCollection(() => query, listAuditEvents);
+  let page = $derived(collection.page),
+    error = $derived(collection.error);
+  const labels: Record<string, string> = {
+    "instance.settings_changed": "Changed site settings",
+    "paste.deleted": "Deleted paste",
+    "upload.deleted": "Deleted upload",
+    "user.bulk_action": "Applied account action",
+    "user.hosting_changed": "Changed hosting",
+    "user.role_changed": "Changed account role",
+    "user.access_changed": "Changed account access",
+    "user.session_revoked": "Ended a session",
+    "user.sessions_revoked": "Signed out all sessions",
+    "user.api_keys_revoked": "Revoked all API keys",
+    "user.password_reset_created": "Created a password reset link",
+    "invitation.created": "Created invitation",
+    "invitation.revoked": "Revoked invitation",
+    "invitation.comment_updated": "Edited invitation note",
+    "ownership.transferred": "Transferred ownership",
+    "api_key.access_changed": "Changed API key access",
+    "api_key.deleted": "Deleted API key"
+  };
+  function target(event: AuditEvent) {
+    if (event.target_type === "user" && event.target_id) return "/admin/users/" + event.target_id;
+    return (
+      {
+        instance: "/admin/settings",
+        invitation: "/admin/invitations",
+        api_key: "/admin/api-keys"
+      } as Record<string, string>
+    )[event.target_type];
   }
 </script>
 
-<AdminLayout title="Audit log">
-  <form class="list-filter-bar" onsubmit={applySearch}>
-    <label class="field list-filter-search"
-      ><span>Search</span><input
-        type="search"
-        placeholder="Actor, action, or target"
-        bind:value={search}
-      /></label
-    ><button class="button primary" type="submit"><Icon name="search" /> Search</button>
-  </form>
+<AdminLayout title="Audit log" loading={collection.loading}>
+  <AdminFilters {query} placeholder="Actor, action or target" />
   {#if error}
     <section class="empty"><p>{error}</p></section>
   {:else if page}
-    <p class="result-count">{page.total_items} events</p>
+    <p class="result-count">{page.total_items} {page.total_items === 1 ? "event" : "events"}</p>
     <div class="panel data-list">
       {#each page.items as event (event.id)}
+        {@const label =
+          event.target_label ||
+          event.target_type.replaceAll("_", " ") + (event.target_id ? " #" + event.target_id : "")}
         <article class="data-row">
           <div>
-            <strong>{event.action.replaceAll(".", " ")}</strong>
+            <strong>{labels[event.action] ?? event.action.replace(/[._]/g, " ")}</strong>
             <small
-              >{event.actor_username} · {formatDate(event.created_at)}{event.target_label
-                ? ` · ${event.target_label}`
-                : event.target_id
-                  ? ` · ${event.target_type} ${event.target_id}`
-                  : ""}</small
-            >
+              >{formatDate(event.created_at)} · {event.actor_username}{event.actor_api_key_id
+                ? " (API key #" + event.actor_api_key_id + ")"
+                : ""} ·
+              {#if target(event)}<Link href={target(event)!}>{label}</Link>{:else}{label}{/if}
+            </small>
+            {#if event.details && Object.keys(event.details).length}<details>
+                <summary>Details</summary>{#each Object.entries(event.details) as [key, value]}<div>
+                    {key.replaceAll("_", " ")}: {typeof value === "object"
+                      ? JSON.stringify(value)
+                      : String(value)}
+                  </div>{/each}
+              </details>{/if}
           </div>
         </article>
       {:else}

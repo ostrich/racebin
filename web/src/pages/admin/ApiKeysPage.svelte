@@ -1,65 +1,31 @@
 <script lang="ts">
   import { deleteAdminApiKey, listAdminApiKeys, updateAdminApiKey } from "../../api";
   import AdminLayout from "../../components/AdminLayout.svelte";
+  import { appState } from "../../app/state";
+  import { formatDate } from "../../format";
+  import Link from "../../components/Link.svelte";
   import Icon from "../../components/Icon.svelte";
   import Pagination from "../../components/Pagination.svelte";
   import { confirmAction } from "../../app/confirmations";
-  import { createPageLoader } from "../../app/pageLoader";
-  import { navigate } from "../../navigation";
+  import { adminCollection } from "./collection.svelte";
+  import AdminFilters from "../../components/AdminFilters.svelte";
+  import BulkList from "../../components/BulkList.svelte";
   import { showNotice } from "../../app/notices";
-  import type { ApiKey, Page } from "../../types";
+  import type { ApiKey } from "../../types";
 
   let { query }: { query: URLSearchParams } = $props();
-  let page = $state<Page<ApiKey> | null>(null);
-  let error = $state("");
-  let search = $state("");
-  const pageLoader = createPageLoader();
 
-  function load(source = query): () => void {
-    const params = new URLSearchParams(source);
-    params.set("page_size", "25");
-    return pageLoader.load(() => listAdminApiKeys(params), {
-      success: (value) => {
-        page = value;
-        error = "";
-      },
-      failure: (reason) => {
-        error = reason instanceof Error ? reason.message : "Unable to load API keys";
-      }
-    });
-  }
-
-  $effect(() => {
-    const source = new URLSearchParams(query);
-    search = query.get("search") ?? "";
-    return load(source);
-  });
-
+  const collection = adminCollection(() => query, listAdminApiKeys);
+  let page = $derived(collection.page),
+    error = $derived(collection.error);
   function ownerName(key: ApiKey): string {
     return key.owner_username ?? "No owner";
-  }
-
-  async function applySearch(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    const params = new URLSearchParams(query);
-    if (search.trim()) params.set("search", search.trim());
-    else params.delete("search");
-    params.delete("page");
-    await navigate(`/admin/api-keys?${params}`);
-  }
-
-  function setFilter(key: string, value: string): void {
-    const params = new URLSearchParams(query);
-    if (value) params.set(key, value);
-    else params.delete(key);
-    params.delete("page");
-    void navigate(`/admin/api-keys?${params}`);
   }
 
   async function toggle(key: ApiKey): Promise<void> {
     try {
       await updateAdminApiKey(key.id, !key.enabled);
-      load();
+      collection.refresh();
     } catch (reason) {
       showNotice(reason instanceof Error ? reason.message : "Unable to update API key", "error");
     }
@@ -77,79 +43,103 @@
       return;
     try {
       await deleteAdminApiKey(key.id);
-      load();
+      collection.refresh();
     } catch (reason) {
       showNotice(reason instanceof Error ? reason.message : "Unable to delete API key", "error");
     }
   }
 </script>
 
-<AdminLayout title="API keys">
-  <form class="list-filter-bar" onsubmit={applySearch}>
-    <label class="field list-filter-search"
-      ><span>Search</span><input
-        type="search"
-        placeholder="Name, owner, prefix, or privilege"
-        bind:value={search}
-      /></label
-    >
-    <button class="button primary" type="submit"><Icon name="search" /> Search</button>
-    <label class="field list-filter-select"
-      ><span>Status</span><select
-        value={query.get("status") ?? ""}
-        onchange={(event) => setFilter("status", event.currentTarget.value)}
-        ><option value="">Any status</option><option value="enabled">Enabled</option><option
-          value="disabled">Disabled</option
-        ></select
-      ></label
-    >
-    <label class="field list-filter-select"
-      ><span>Sort</span><select
-        value={query.get("sort") ?? "created"}
-        onchange={(event) => setFilter("sort", event.currentTarget.value)}
-        ><option value="created">Created</option><option value="name">Name</option><option
-          value="owner">Owner</option
-        ><option value="used">Last used</option></select
-      ></label
-    >
-    <label class="field list-filter-select"
-      ><span>Direction</span><select
-        value={query.get("direction") ?? "desc"}
-        onchange={(event) => setFilter("direction", event.currentTarget.value)}
-        ><option value="desc">Descending</option><option value="asc">Ascending</option></select
-      ></label
-    >
-  </form>
+<AdminLayout title="API keys" loading={collection.loading}>
+  <AdminFilters
+    {query}
+    placeholder="Name, owner, prefix or privilege"
+    owners={new Map(page?.items.map((k) => [k.user_id ?? 0, ownerName(k)]))}
+    filters={[
+      { key: "owner_id", label: "Owner" },
+      {
+        key: "status",
+        label: "Status",
+        options: [
+          ["enabled", "Enabled"],
+          ["disabled", "Disabled"]
+        ]
+      },
+      {
+        key: "scope",
+        label: "Privilege",
+        options: $appState.config.scopes.map((s) => [s.id, s.id])
+      }
+    ]}
+    sorts={[
+      ["created", "Newest", "desc"],
+      ["created", "Oldest", "asc"],
+      ["name", "Name A–Z", "asc"],
+      ["name", "Name Z–A", "desc"],
+      ["owner", "Owner A–Z", "asc"],
+      ["owner", "Owner Z–A", "desc"],
+      ["used", "Last used", "desc"],
+      ["used", "Least recent use", "asc"]
+    ]}
+  />
   {#if error}
     <section class="empty"><p>{error}</p></section>
   {:else if page}
-    <p class="result-count">{page.total_items} API keys</p>
-    <div class="panel data-list">
-      {#each page.items as key (key.id)}
-        <article class="data-row">
-          <div>
-            <strong>{key.name}</strong>
-            <small>{ownerName(key)} · <code>{key.token_prefix}</code></small>
-            <div class="badge-group">
-              {#each key.scopes as scope}<span class="badge">{scope}</span>{/each}
-            </div>
-          </div>
-          <div class="row-actions">
-            <button class="button" onclick={() => toggle(key)}
-              >{key.enabled ? "Disable" : "Enable"}</button
-            >
-            <button
-              class="icon-button"
-              title="Delete API key"
-              aria-label="Delete API key"
-              onclick={() => remove(key)}><Icon name="trash-2" /></button
-            >
-          </div>
-        </article>
-      {:else}
-        <div class="empty"><p>No API keys match.</p></div>
-      {/each}
-    </div>
-    <Pagination {page} params={query} />
+    <BulkList
+      items={page.items}
+      total={page.total_items}
+      noun="API key"
+      eligible={(key) => key.enabled}
+      refresh={collection.refresh}
+      actions={[
+        {
+          label: "Disable keys",
+          message: "Clients using these keys will lose access.",
+          each: (key) => updateAdminApiKey(key.id, false)
+        }
+      ]}
+    >
+      {#snippet children(checkbox)}<div class="data-list">
+          {#each page?.items ?? [] as key (key.id)}
+            <article class="data-row">
+              <div>
+                <div class="actions">
+                  {@render checkbox(key)}<strong>{key.name}</strong><span
+                    class="badge"
+                    class:danger={!key.enabled}>{key.enabled ? "Enabled" : "Disabled"}</span
+                  >
+                </div>
+                <small
+                  >{#if key.user_id}<Link href={"/admin/users/" + key.user_id}
+                      >{ownerName(key)}</Link
+                    >{:else}No owner{/if} · <code>{key.token_prefix}</code></small
+                >
+                <small
+                  >Created {formatDate(key.created_at)} · {key.last_used_at
+                    ? "Last used " + formatDate(key.last_used_at)
+                    : "Never used"}</small
+                >
+                <div class="badge-group">
+                  {#each key.scopes as scope}<span class="badge">{scope}</span>{/each}
+                </div>
+              </div>
+              <div class="row-actions">
+                <button class="button" onclick={() => toggle(key)}
+                  >{key.enabled ? "Disable" : "Enable"}</button
+                >
+                <button
+                  class="icon-button"
+                  title="Delete API key"
+                  aria-label="Delete API key"
+                  onclick={() => remove(key)}><Icon name="trash-2" /></button
+                >
+              </div>
+            </article>
+          {:else}
+            <div class="empty"><p>No API keys match.</p></div>
+          {/each}
+        </div>
+      {/snippet}</BulkList
+    ><Pagination {page} params={query} />
   {:else}<p class="muted">Loading API keys…</p>{/if}
 </AdminLayout>

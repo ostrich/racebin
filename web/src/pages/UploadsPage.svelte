@@ -10,6 +10,8 @@
   import UploadLinks from "../components/UploadLinks.svelte";
   import Link from "../components/Link.svelte";
   import Pagination from "../components/Pagination.svelte";
+  import AdminFilters from "../components/AdminFilters.svelte";
+  let adminView = $state("list");
   import AdminLayout from "../components/AdminLayout.svelte";
   import { uploadView, setUploadView } from "../app/uiPreferences";
 
@@ -84,12 +86,9 @@
       return;
     busy = true;
     let failed = 0;
-    for (const item of items) {
-      try {
-        await deleteUpload(item);
-      } catch {
-        failed++;
-      }
+    for (let i = 0; i < items.length; i += 4) {
+      const results = await Promise.allSettled(items.slice(i, i + 4).map(deleteUpload));
+      failed += results.filter((r) => r.status === "rejected").length;
     }
     if (failed) showNotice("Could not delete " + failed + " uploads. Check for changes.", "error");
     busy = false;
@@ -119,109 +118,150 @@
     <div class="section-content">{@render library()}</div>
   </section>{/if}
 {#snippet library()}
-  {#key query.toString()}
-    <form
-      class="stack"
-      onsubmit={(event) => {
-        event.preventDefault();
-        apply(event);
-      }}
-    >
-      <div class="upload-options">
-        <label class="field"
-          ><span>Search</span><input
-            name="q"
-            placeholder="Filename, title or ID"
-            value={query.get("q") ?? ""}
-          /></label
-        >
-        <label class="field"
-          ><span>Type</span><select name="kind" value={query.get("kind") ?? ""}
-            ><option value="">All</option><option value="image">Images</option><option value="file"
-              >Files</option
-            ></select
-          ></label
-        >
-        <label class="field"
-          ><span>Sort</span><select name="sort" value={query.get("sort") ?? ""}
-            ><option value="">Newest</option><option value="oldest">Oldest</option><option
-              value="largest">Largest</option
-            ><option value="smallest">Smallest</option><option value="name">Filename</option
-            ></select
-          ></label
-        >
-        <button class="button primary">Apply</button>
-        <Link href={path}>Clear</Link>
-      </div>
-      <details
-        open={[
-          "owner_id",
-          "visibility",
-          "expiration",
-          "created_after",
-          "created_before",
-          "min_size_bytes",
-          "max_size_bytes"
-        ].some((k) => query.has(k))}
+  {#if admin}<AdminFilters
+      {query}
+      searchKey="q"
+      placeholder="Filename, title or ID"
+      owners={new Map(data?.items.map((i) => [i.owner_id, i.owner_username ?? String(i.owner_id)]))}
+      filters={[
+        {
+          key: "kind",
+          label: "Type",
+          options: [
+            ["image", "Images"],
+            ["file", "Files"]
+          ]
+        },
+        { key: "owner_id", label: "Owner" },
+        {
+          key: "visibility",
+          label: "Visibility",
+          options: [
+            ["private", "Private"],
+            ["unlisted", "Unlisted"]
+          ]
+        },
+        {
+          key: "expiration",
+          label: "Expiration",
+          options: [
+            ["never", "Never"],
+            ["scheduled", "Scheduled"]
+          ]
+        },
+        { key: "created_after", label: "Created from", type: "date" },
+        { key: "created_before", label: "Created before", type: "date" },
+        { key: "min_size_bytes", label: "Min bytes", type: "number" },
+        { key: "max_size_bytes", label: "Max bytes", type: "number" }
+      ]}
+      sorts={[
+        ["newest", "Newest"],
+        ["oldest", "Oldest"],
+        ["largest", "Largest"],
+        ["smallest", "Smallest"],
+        ["name", "Filename"]
+      ]}
+    />
+  {:else}
+    {#key query.toString()}
+      <form
+        class="stack"
+        onsubmit={(event) => {
+          event.preventDefault();
+          apply(event);
+        }}
       >
-        <summary>More filters</summary>
         <div class="upload-options">
-          {#if admin}<label class="field"
-              ><span>Owner ID</span><input
-                type="number"
-                min="1"
-                name="owner_id"
-                value={query.get("owner_id")}
-              /></label
-            >{/if}
           <label class="field"
-            ><span>Visibility</span><select name="visibility" value={query.get("visibility") ?? ""}
-              ><option value="">Any</option><option value="unlisted">Unlisted</option><option
-                value="private">Private</option
+            ><span>Search</span><input
+              name="q"
+              placeholder="Filename, title or ID"
+              value={query.get("q") ?? ""}
+            /></label
+          >
+          <label class="field"
+            ><span>Type</span><select name="kind" value={query.get("kind") ?? ""}
+              ><option value="">All</option><option value="image">Images</option><option
+                value="file">Files</option
               ></select
             ></label
           >
           <label class="field"
-            ><span>Expiration</span><select name="expiration" value={query.get("expiration") ?? ""}
-              ><option value="">Any</option><option value="never">Never</option><option
-                value="scheduled">Scheduled</option
+            ><span>Sort</span><select name="sort" value={query.get("sort") ?? ""}
+              ><option value="">Newest</option><option value="oldest">Oldest</option><option
+                value="largest">Largest</option
+              ><option value="smallest">Smallest</option><option value="name">Filename</option
               ></select
             ></label
           >
-          <label class="field"
-            ><span>Created from</span><input
-              type="date"
-              name="created_after"
-              value={dateValue("created_after")}
-            /></label
-          >
-          <label class="field"
-            ><span>Created before</span><input
-              type="date"
-              name="created_before"
-              value={dateValue("created_before")}
-            /></label
-          >
-          <label class="field"
-            ><span>Min bytes</span><input
-              type="number"
-              min="0"
-              name="min_size_bytes"
-              value={query.get("min_size_bytes")}
-            /></label
-          >
-          <label class="field"
-            ><span>Max bytes</span><input
-              type="number"
-              min="0"
-              name="max_size_bytes"
-              value={query.get("max_size_bytes")}
-            /></label
-          >
+          <button class="button primary">Apply</button>
+          <Link href={path}>Clear</Link>
         </div>
-      </details>
-    </form>
-  {/key}
+        <details
+          open={[
+            "owner_id",
+            "visibility",
+            "expiration",
+            "created_after",
+            "created_before",
+            "min_size_bytes",
+            "max_size_bytes"
+          ].some((k) => query.has(k))}
+        >
+          <summary>More filters</summary>
+          <div class="upload-options">
+            <label class="field"
+              ><span>Visibility</span><select
+                name="visibility"
+                value={query.get("visibility") ?? ""}
+                ><option value="">Any</option><option value="unlisted">Unlisted</option><option
+                  value="private">Private</option
+                ></select
+              ></label
+            >
+            <label class="field"
+              ><span>Expiration</span><select
+                name="expiration"
+                value={query.get("expiration") ?? ""}
+                ><option value="">Any</option><option value="never">Never</option><option
+                  value="scheduled">Scheduled</option
+                ></select
+              ></label
+            >
+            <label class="field"
+              ><span>Created from</span><input
+                type="date"
+                name="created_after"
+                value={dateValue("created_after")}
+              /></label
+            >
+            <label class="field"
+              ><span>Created before</span><input
+                type="date"
+                name="created_before"
+                value={dateValue("created_before")}
+              /></label
+            >
+            <label class="field"
+              ><span>Min bytes</span><input
+                type="number"
+                min="0"
+                name="min_size_bytes"
+                value={query.get("min_size_bytes")}
+              /></label
+            >
+            <label class="field"
+              ><span>Max bytes</span><input
+                type="number"
+                min="0"
+                name="max_size_bytes"
+                value={query.get("max_size_bytes")}
+              /></label
+            >
+          </div>
+        </details>
+      </form>
+    {/key}{/if}
   {#if error}<p role="alert">{error}</p>{:else if data}
     <div class="upload-line">
       <span
@@ -241,8 +281,11 @@
       >
       <select
         aria-label="View"
-        value={$uploadView}
-        onchange={(e) => setUploadView(e.currentTarget.value === "list" ? "list" : "grid")}
+        value={admin ? adminView : $uploadView}
+        onchange={(e) =>
+          admin
+            ? (adminView = e.currentTarget.value)
+            : setUploadView(e.currentTarget.value === "list" ? "list" : "grid")}
         ><option value="grid">Grid</option><option value="list">List</option></select
       >
       {#if chosen.length}<button
@@ -252,7 +295,11 @@
         >{/if}
     </div>
     {#if chosen.length}<UploadLinks items={chosen} />{/if}
-    <div class="upload-library" class:tiles={$uploadView === "grid"}>
+    <div
+      class="upload-library"
+      class:tiles={(admin ? adminView : $uploadView) === "grid"}
+      class:admin-upload-list={admin && adminView === "list"}
+    >
       {#each data.items as item, index (item.id)}
         <article class="panel upload-card">
           <input
@@ -268,9 +315,11 @@
                 src={item.thumbnail_url}
               />{:else}<span class="upload-placeholder">File</span>{/if}
             <div class="upload-info">
-              <strong>{item.title || item.filename}</strong><span
-                >{item.visibility} · {formatByteSize(item.size_bytes)}</span
-              ><span>{formatDate(item.created_at)}</span>
+              <strong>{item.title || item.filename}</strong>{#if admin && item.title}<span
+                  >{item.filename}</span
+                >{/if}<span>{item.visibility} · {formatByteSize(item.size_bytes)}</span><span
+                >{formatDate(item.created_at)}</span
+              >
             </div>
           </Link>
           {#if admin}<Link href={"/admin/uploads?owner_id=" + item.owner_id}

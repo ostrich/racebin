@@ -7,81 +7,43 @@
   import Pagination from "../../components/Pagination.svelte";
   import { confirmAction } from "../../app/confirmations";
   import { formatDate } from "../../format";
-  import { createPageLoader } from "../../app/pageLoader";
-  import { navigate } from "../../navigation";
+  import { adminCollection } from "./collection.svelte";
+  import AdminFilters from "../../components/AdminFilters.svelte";
+  import BulkList from "../../components/BulkList.svelte";
   import { showNotice } from "../../app/notices";
   import { appState } from "../../app/state";
   import type { Page } from "../../types";
 
   let { query }: { query: URLSearchParams } = $props();
-  let page = $state<Page<Invitation> | null>(null);
-  let activeCount = $state(0);
-  let error = $state("");
-  let loading = $state(false);
-  let search = $state("");
   let invitationDialog: InvitationDialog;
-  const pageLoader = createPageLoader();
+
   let view = $derived(query.get("view") === "history" ? "history" : "active");
   const statusLabel = (status: Invitation["status"]) =>
     status.charAt(0).toUpperCase() + status.slice(1);
 
-  function apiQuery(source: URLSearchParams, pageSize = 25): URLSearchParams {
-    const result = new URLSearchParams(source);
-    result.set("view", result.get("view") === "history" ? "history" : "active");
-    result.set("page_size", String(pageSize));
-    return result;
-  }
-
-  function load(source = query): () => void {
-    loading = true;
-    const selected = apiQuery(source);
-    const active = new URLSearchParams({ view: "active", page_size: "1" });
-    return pageLoader.load(
-      () =>
-        Promise.all([
-          listInvitations(selected),
-          selected.get("view") === "active" ? Promise.resolve(null) : listInvitations(active)
-        ]),
-      {
-        success: ([result, activePage]) => {
-          page = result;
-          activeCount = activePage?.total_items ?? result.total_items;
-          search = source.get("search") ?? "";
-          error = "";
-        },
-        failure: (reason) => {
-          error = reason instanceof Error ? reason.message : "Unable to load invitations";
-        },
-        settled: () => {
-          loading = false;
-        }
-      }
-    );
-  }
-
-  $effect(() => {
-    const source = new URLSearchParams(query);
-    return load(source);
-  });
-
+  const collection = adminCollection(
+    () => query,
+    (params) => {
+      params.set("view", params.get("view") === "history" ? "history" : "active");
+      return listInvitations(params);
+    }
+  );
+  let page = $derived(collection.page),
+    error = $derived(collection.error);
   function tabUrl(nextView: "active" | "history"): string {
     const params = new URLSearchParams();
     if (nextView === "history") params.set("view", "history");
     return `/admin/invitations${params.size ? `?${params}` : ""}`;
   }
 
-  async function applyFilters(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    const params = new URLSearchParams(query);
-    if (search.trim()) params.set("search", search.trim());
-    else params.delete("search");
-    params.delete("page");
-    await navigate(`/admin/invitations?${params}`);
-  }
-
   async function copy(invitation: Invitation): Promise<void> {
     if (!invitation.url) return;
-    await navigator.clipboard.writeText(new URL(invitation.url, location.origin).href);
+    try {
+      await navigator.clipboard.writeText(new URL(invitation.url, location.origin).href);
+    } catch {
+      showNotice("Unable to copy invitation link.", "error");
+      return;
+    }
     showNotice("Invitation link copied.");
   }
 
@@ -95,8 +57,14 @@
       }))
     )
       return;
-    await revokeInvitation(invitation.id);
-    load();
+    try {
+      await revokeInvitation(invitation.id);
+    } catch (e) {
+      showNotice(e instanceof Error ? e.message : "Unable to revoke invitation", "error");
+      collection.refresh();
+      return;
+    }
+    collection.refresh();
     showNotice("Invitation revoked.");
   }
 </script>
@@ -104,11 +72,11 @@
 <InvitationDialog
   bind:this={invitationDialog}
   oncreated={() => {
-    load();
+    collection.refresh();
   }}
 />
 
-<AdminLayout title="Invitations" loading={loading && !page}
+<AdminLayout title="Invitations" loading={collection.loading}
   >{#snippet actions()}{#if $appState.config.invitations_enabled}
       <button class="button primary" onclick={() => invitationDialog.open()}
         ><Icon name="plus" /> Create invitation</button
@@ -121,97 +89,107 @@
     </div>
   {/if}
   <nav class="section-tabs" aria-label="Invitation records">
-    <Link href={tabUrl("active")} aria-current={view === "active" ? "page" : undefined}
-      >Active <span>{activeCount}</span></Link
+    <Link href={tabUrl("active")} aria-current={view === "active" ? "page" : undefined}>Active</Link
     >
     <Link href={tabUrl("history")} aria-current={view === "history" ? "page" : undefined}
       >History</Link
     >
   </nav>
-  {#if view === "history"}
-    <form class="list-filter-bar invitation-filters" onsubmit={applyFilters}>
-      <label class="field list-filter-search"
-        ><span>Search</span><input
-          type="search"
-          bind:value={search}
-          placeholder="Note, creator, recipient, or token"
-        /></label
-      >
-      <button class="button primary" type="submit"><Icon name="search" /> Search</button>
-      <label class="field list-filter-select"
-        ><span>Status</span><select
-          name="status"
-          value={query.get("status") ?? ""}
-          onchange={(event) => {
-            const params = new URLSearchParams(query);
-            const value = event.currentTarget.value;
-            if (value) params.set("status", value);
-            else params.delete("status");
-            params.delete("page");
-            void navigate(`/admin/invitations?${params}`);
-          }}
-          ><option value="">All statuses</option><option value="redeemed">Redeemed</option><option
-            value="revoked">Revoked</option
-          ><option value="expired">Expired</option></select
-        ></label
-      >
-    </form>
-  {/if}
+  <AdminFilters
+    {query}
+    placeholder="Note, creator, recipient or prefix"
+    filters={view === "history"
+      ? [
+          {
+            key: "status",
+            label: "Status",
+            options: [
+              ["redeemed", "Redeemed"],
+              ["revoked", "Revoked"],
+              ["expired", "Expired"]
+            ]
+          }
+        ]
+      : []}
+  />
   {#if error}
     <section class="empty"><p>{error}</p></section>
   {:else if page}
-    <div class="panel data-list invitation-list">
-      {#each page.items as invitation (invitation.id)}
-        <article class="data-row invitation-row">
-          <div class="invitation-identity">
-            <strong>{invitation.comment || "Invitation"}</strong>
-            <small
-              >Created by {invitation.created_by_username} · {formatDate(
-                invitation.created_at
-              )}</small
-            >
-          </div>
-          <div class="invitation-lifecycle">
-            <span
-              class:danger={invitation.status === "expired" || invitation.status === "revoked"}
-              class="badge">{statusLabel(invitation.status)}</span
-            >
-            <small
-              >{invitation.redeemed_by_username
-                ? `Redeemed by ${invitation.redeemed_by_username}${invitation.redeemed_at ? ` · ${formatDate(invitation.redeemed_at)}` : ""}`
-                : `Expires ${formatDate(invitation.expires_at)}`}</small
-            >
-            <code>{invitation.token_prefix}…</code>
-          </div>
-          <div class="row-actions">
-            <button
-              class="icon-button"
-              title="Edit private note"
-              aria-label="Edit private note"
-              onclick={() => invitationDialog.edit(invitation)}><Icon name="edit-3" /></button
-            >
-            {#if invitation.url}<button
-                class="icon-button"
-                title="Copy invitation link"
-                aria-label="Copy invitation link"
-                onclick={() => copy(invitation)}><Icon name="link-2" /></button
-              >{/if}
-            {#if invitation.status === "active"}<button
-                class="button danger"
-                onclick={() => revoke(invitation)}>Revoke</button
-              >{/if}
-          </div>
-        </article>
-      {:else}
-        <div class="empty">
-          <p>
-            {view === "active"
-              ? "No active invitations."
-              : "No invitation history matches these filters."}
-          </p>
+    <BulkList
+      items={page.items}
+      total={page.total_items}
+      noun="invitation"
+      eligible={(item) => item.status === "active"}
+      refresh={collection.refresh}
+      actions={[
+        {
+          label: "Revoke invitations",
+          message: "These invitation links will stop working.",
+          each: (item) => revokeInvitation(item.id)
+        }
+      ]}
+    >
+      {#snippet children(checkbox)}<div class="data-list invitation-list">
+          {#each page?.items ?? [] as invitation (invitation.id)}
+            <article class="data-row invitation-row">
+              <div class="invitation-identity">
+                <div class="actions">
+                  {#if view === "active"}{@render checkbox(invitation)}{/if}<strong
+                    >{invitation.comment || "Invitation"}</strong
+                  >
+                </div>
+                <small
+                  >Created by {invitation.created_by_username} · {formatDate(
+                    invitation.created_at
+                  )}</small
+                >
+              </div>
+              <div class="invitation-lifecycle">
+                <span
+                  class:danger={invitation.status === "expired" || invitation.status === "revoked"}
+                  class="badge"
+                  >{invitation.status === "active" &&
+                  invitation.expires_at * 1000 < Date.now() + 14400000
+                    ? "Expiring soon"
+                    : statusLabel(invitation.status)}</span
+                >
+                <small
+                  >{invitation.redeemed_by_username
+                    ? `Redeemed by ${invitation.redeemed_by_username}${invitation.redeemed_at ? ` · ${formatDate(invitation.redeemed_at)}` : ""}`
+                    : `Expires ${formatDate(invitation.expires_at)}`}</small
+                >
+                <code>{invitation.token_prefix}…</code>
+              </div>
+              <div class="row-actions">
+                <button
+                  class="icon-button"
+                  title="Edit private note"
+                  aria-label="Edit private note"
+                  onclick={() => invitationDialog.edit(invitation)}><Icon name="edit-3" /></button
+                >
+                {#if invitation.url}<button
+                    class="icon-button"
+                    title="Copy invitation link"
+                    aria-label="Copy invitation link"
+                    onclick={() => copy(invitation)}><Icon name="link-2" /></button
+                  >{/if}
+                {#if invitation.status === "active"}<button
+                    class="button danger"
+                    onclick={() => revoke(invitation)}>Revoke</button
+                  >{/if}
+              </div>
+            </article>
+          {:else}
+            <div class="empty">
+              <p>
+                {view === "active"
+                  ? "No active invitations."
+                  : "No invitation history matches these filters."}
+              </p>
+            </div>
+          {/each}
         </div>
-      {/each}
-    </div>
-    <Pagination {page} params={query} />
+      {/snippet}</BulkList
+    ><Pagination {page} params={query} />
   {/if}
 </AdminLayout>

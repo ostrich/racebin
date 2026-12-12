@@ -50,9 +50,7 @@
   .list-filter-search {
     flex-basis: 100%;
   }
-  .invitation-filters {
-    align-items: end;
-  }
+
   .invitation-row .row-actions {
     justify-self: start;
   }

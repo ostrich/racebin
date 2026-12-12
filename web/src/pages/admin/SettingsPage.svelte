@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { getInstanceSettings, replaceInstanceSettings, type InstanceSettings } from "../../api";
+  import Link from "../../components/Link.svelte";
   import AdminLayout from "../../components/AdminLayout.svelte";
   import { availableLanguageOptions } from "../../languages";
   import { holdNavigation } from "../../navigation";
@@ -60,27 +61,27 @@
 </script>
 
 <AdminLayout title="Site settings"
-  >{#snippet actions()}
-    <button class="button primary" disabled={saving || !settings} onclick={save}
-      >Save settings</button
-    >
-  {/snippet}
+  >{#snippet actions()}<button
+      class="button primary"
+      form="site-settings"
+      disabled={!dirty || saving}>Save settings</button
+    >{/snippet}
   {#if error}
     <section class="empty"><p>{error}</p></section>
   {:else if settings}
     <form
+      id="site-settings"
       inert={saving}
       aria-busy={saving}
-      class="stack"
+      class="management"
       onsubmit={(event) => {
         event.preventDefault();
         void save();
       }}
     >
-      <section class="panel settings-section">
+      <section class="management-section">
         <div>
-          <h2>Identity and access</h2>
-          <p class="muted">Control how the site presents itself and how new users join.</p>
+          <h2>Site identity</h2>
         </div>
         <div class="settings-grid">
           <label class="field"
@@ -93,6 +94,11 @@
               ></select
             ></label
           >
+        </div>
+      </section>
+      <section class="management-section">
+        <h2>Access and discovery</h2>
+        <div class="settings-grid">
           <label class="check"
             ><input type="checkbox" bind:checked={settings.public_explore_enabled} /><span
               >Show public Explore</span
@@ -105,27 +111,9 @@
           >
         </div>
       </section>
-      <section class="panel settings-section">
+      <section class="management-section">
         <div>
-          <h2>Features</h2>
-          <p class="muted">Disable features without removing existing data.</p>
-        </div>
-        <div class="settings-grid">
-          <label class="check"
-            ><input type="checkbox" bind:checked={settings.attachments_enabled} /><span
-              >Allow attachments</span
-            ></label
-          >
-          <label class="check"
-            ><input type="checkbox" bind:checked={settings.qr_codes_enabled} /><span
-              >Offer QR codes</span
-            ></label
-          >
-        </div>
-      </section>
-      <section class="panel settings-section">
-        <div>
-          <h2>New-paste defaults</h2>
+          <h2>Paste defaults</h2>
           <p class="muted">These values prefill new pastes; users can still change them.</p>
         </div>
         <div class="settings-grid">
@@ -160,10 +148,30 @@
           >
         </div>
       </section>
-      <section class="panel settings-section">
+      <section class="management-section">
+        <div>
+          <h2>Paste features</h2>
+          <p class="muted">Disable features without removing existing data.</p>
+        </div>
+        <div class="settings-grid">
+          <label class="check"
+            ><input type="checkbox" bind:checked={settings.attachments_enabled} /><span
+              >Allow attachments</span
+            ></label
+          >
+          <label class="check"
+            ><input type="checkbox" bind:checked={settings.qr_codes_enabled} /><span
+              >Offer QR codes</span
+            ></label
+          >
+        </div>
+      </section>
+      <section class="management-section">
         <div>
           <h2>Hosted uploads</h2>
-          <p>Enable image and file hosting individually under Users.</p>
+          <p>
+            Enable image and file hosting individually under <Link href="/admin/users">Users</Link>.
+          </p>
         </div>
         <div class="settings-grid">
           <label class="field"
@@ -195,6 +203,13 @@
           >
         </div>
       </section>
+      <div class="actions">
+        {#if dirty}<button
+            class="button"
+            type="button"
+            onclick={() => (settings = JSON.parse(baseline))}>Discard changes</button
+          >{/if}
+      </div>
     </form>
   {/if}
 </AdminLayout>

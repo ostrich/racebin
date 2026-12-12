@@ -37,8 +37,8 @@
     {#each visible as group}
       <div>
         <h2>{group.label}</h2>
-        {#each group.links as [slug, label]}
-          <Link href={"/admin/" + slug} aria-current={section === slug ? "page" : undefined}
+        {#each group.links as [segment, label]}
+          <Link href={"/admin/" + segment} aria-current={section === segment ? "page" : undefined}
             >{label}</Link
           >
         {/each}
@@ -56,7 +56,8 @@
     }}
   >
     {#each visible as group}<optgroup label={group.label}
-        >{#each group.links as [slug, label]}<option value={slug}>{label}</option>{/each}</optgroup
+        >{#each group.links as [segment, label]}<option value={segment}>{label}</option
+          >{/each}</optgroup
       >{/each}
   </select>
 </aside>

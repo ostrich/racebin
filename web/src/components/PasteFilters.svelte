@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OwnerPicker from "./OwnerPicker.svelte";
   import { formatByteSize } from "../format";
   import { availableLanguageOptions } from "../languages";
   import { appState } from "../app/state";
@@ -310,14 +311,7 @@
           </select></label
         >
         {#if mode === "admin"}
-          <label class="field"
-            ><span>Owner ID</span><input
-              type="number"
-              min="1"
-              name="owner_id"
-              value={params.get("owner_id") ?? ""}
-            /></label
-          >
+          <OwnerPicker value={params.get("owner_id")} />
         {/if}
         <label class="field"
           ><span>Created after</span><input

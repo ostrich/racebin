@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { listAdminUsers } from "../../api";
+  import AdminFilters from "../../components/AdminFilters.svelte";
+  import BulkList from "../../components/BulkList.svelte";
+  import { bulkUsers, type AccountAction, listAdminUsers } from "../../api";
   import Icon from "../../components/Icon.svelte";
   import AdminLayout from "../../components/AdminLayout.svelte";
   import Link from "../../components/Link.svelte";
@@ -7,147 +9,167 @@
   import Pagination from "../../components/Pagination.svelte";
   import { formatByteSize, formatDate } from "../../format";
   import { appState } from "../../app/state";
-  import { createPageLoader } from "../../app/pageLoader";
-  import { navigate } from "../../navigation";
-  import type { AdminUser, Page } from "../../types";
+  import { adminCollection } from "./collection.svelte";
+
+  import type { AdminUser } from "../../types";
 
   let { query }: { query: URLSearchParams } = $props();
-  let page = $state<Page<AdminUser> | null>(null);
-  let search = $state("");
-  let error = $state("");
-  let loading = $state(false);
   let invitationDialog: InvitationDialog;
-  const pageLoader = createPageLoader();
-
-  $effect(() => {
-    const source = new URLSearchParams(query);
-    source.set("page_size", "25");
-    loading = true;
-    return pageLoader.load(() => listAdminUsers(source), {
-      success: (value) => {
-        page = value;
-        search = query.get("search") ?? "";
-        error = "";
-      },
-      failure: (reason) => {
-        error = reason instanceof Error ? reason.message : "Unable to load users";
-      },
-      settled: () => {
-        loading = false;
-      }
-    });
-  });
-
-  async function applySearch(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    const params = new URLSearchParams(query);
-    if (search.trim()) params.set("search", search.trim());
-    else params.delete("search");
-    params.delete("page");
-    await navigate(`/admin/users?${params}`);
-  }
-
-  function setFilter(key: string, value: string): void {
-    const params = new URLSearchParams(query);
-    if (value) params.set(key, value);
-    else params.delete(key);
-    params.delete("page");
-    void navigate(`/admin/users?${params}`);
-  }
+  const collection = adminCollection(() => query, listAdminUsers);
+  let page = $derived(collection.page),
+    error = $derived(collection.error);
+  const yesNo = [
+    ["true", "Yes"],
+    ["false", "No"]
+  ];
+  const choices: [AccountAction, string, string][] = [
+    ["sign_out", "Sign out everywhere", "End all active browser sessions."],
+    ["disable", "Disable accounts", "Revoke sessions and reset links and block access."],
+    ["enable", "Enable accounts", "Allow access again, including enabled keys."],
+    ["enable_images", "Enable image hosting", "Allow new images within existing quotas."],
+    ["disable_images", "Disable image hosting", "Existing links will keep working."],
+    ["enable_files", "Enable file hosting", "Allow new files within existing quotas."],
+    ["disable_files", "Disable file hosting", "Existing links will keep working."]
+  ];
+  const actionsList = choices.map(([action, label, message]) => ({
+    label,
+    message,
+    danger: !action.startsWith("enable"),
+    batch: (rows: AdminUser[]) =>
+      bulkUsers(
+        rows.map((r) => r.id),
+        action
+      )
+  }));
 </script>
 
 <InvitationDialog bind:this={invitationDialog} />
 
-<AdminLayout title="Users" loading={loading && !page}
+<AdminLayout title="Users" loading={collection.loading}
   >{#snippet actions()}{#if $appState.config.invitations_enabled}
       <button class="button primary" type="button" onclick={() => invitationDialog.open()}
         ><Icon name="plus" /> Create invitation</button
       >
     {/if}{/snippet}
-  <form class="list-filter-bar admin-user-filters" onsubmit={applySearch}>
-    <label class="field list-filter-search"
-      ><span>Search</span><input type="search" placeholder="Username" bind:value={search} /></label
+
+  <AdminFilters
+    {query}
+    placeholder="Username"
+    filters={[
+      {
+        key: "role",
+        label: "Role",
+        options: [
+          ["user", "User"],
+          ["admin", "Administrator"],
+          ["owner", "Owner"]
+        ]
+      },
+      {
+        key: "status",
+        label: "Status",
+        options: [
+          ["enabled", "Enabled"],
+          ["disabled", "Disabled"]
+        ]
+      },
+      { key: "password_change_required", label: "Password change required", options: yesNo },
+      { key: "image_hosting", label: "Image hosting", options: yesNo },
+      { key: "file_hosting", label: "File hosting", options: yesNo }
+    ]}
+    sorts={[
+      ["username", "Username A–Z", "asc"],
+      ["username", "Username Z–A", "desc"],
+      ["created", "Newest", "desc"],
+      ["created", "Oldest", "asc"],
+      ["login", "Last login", "desc"],
+      ["login", "Least recent login", "asc"],
+      ["pastes", "Most pastes", "desc"],
+      ["pastes", "Fewest pastes", "asc"],
+      ["uploads", "Most uploads", "desc"],
+      ["uploads", "Fewest uploads", "asc"],
+      ["storage", "Paste size ↓", "desc"],
+      ["storage", "Paste size ↑", "asc"],
+      ["upload_storage", "Upload size ↓", "desc"],
+      ["upload_storage", "Upload size ↑", "asc"]
+    ]}
+  />
+  {#if error}<p role="alert">{error}</p>{:else if page}
+    <BulkList
+      items={page.items}
+      total={page.total_items}
+      noun="user"
+      actions={actionsList}
+      eligible={(user) => user.role === "user" && user.id !== $appState.session.user?.id}
+      refresh={collection.refresh}
     >
-    <button class="button primary" type="submit"><Icon name="search" /> Search</button>
-    <label class="field list-filter-select"
-      ><span>Role</span><select
-        value={query.get("role") ?? ""}
-        onchange={(event) => setFilter("role", event.currentTarget.value)}
-        ><option value="">Any role</option><option value="user">User</option><option value="admin"
-          >Administrator</option
-        ><option value="owner">Owner</option></select
-      ></label
-    >
-    <label class="field list-filter-select"
-      ><span>Status</span><select
-        value={query.get("status") ?? ""}
-        onchange={(event) => setFilter("status", event.currentTarget.value)}
-        ><option value="">Any status</option><option value="enabled">Enabled</option><option
-          value="disabled">Disabled</option
-        ></select
-      ></label
-    >
-    <label class="field list-filter-select"
-      ><span>Sort</span><select
-        value={query.get("sort") ?? "username"}
-        onchange={(event) => setFilter("sort", event.currentTarget.value)}
-        ><option value="username">Username</option><option value="created">Newest</option><option
-          value="login">Last login</option
-        ><option value="pastes">Paste count</option><option value="storage">Storage</option></select
-      ></label
-    >
-    <label class="field list-filter-select"
-      ><span>Direction</span><select
-        value={query.get("direction") ??
-          ((query.get("sort") ?? "username") === "username" ? "asc" : "desc")}
-        onchange={(event) => setFilter("direction", event.currentTarget.value)}
-        ><option value="asc">Ascending</option><option value="desc">Descending</option></select
-      ></label
-    >
-  </form>
-  {#if error}<section class="empty">
-      <h2>Unable to load users</h2>
-      <p>{error}</p>
-    </section>
-  {:else if page}<p class="result-count">{page.total_items} users</p>
-    <div class="panel admin-user-table" role="table" aria-label="Users">
-      <div class="admin-user-row admin-user-header" role="row">
-        <span>User</span><span>Access</span><span>Activity</span><span>Usage</span><span></span>
-      </div>
-      {#each page.items as user (user.id)}
-        <div class="admin-user-row" role="row">
-          <div>
-            <Link href={`/admin/users/${user.id}`}><strong>{user.username}</strong></Link><small
-              >Joined {formatDate(user.created_at)}</small
-            >
-          </div>
-          <div class="badge-group">
-            <span class="badge"
-              >{user.role === "owner"
-                ? "Owner"
-                : user.role === "admin"
-                  ? "Administrator"
-                  : "User"}</span
-            ><span class:danger={!user.enabled} class="badge"
-              >{user.enabled ? "Enabled" : "Disabled"}</span
-            >
-          </div>
-          <div>
-            <span>{user.last_login_at ? formatDate(user.last_login_at) : "Never logged in"}</span
-            ><small
-              >{user.active_session_count} active {user.active_session_count === 1
-                ? "session"
-                : "sessions"}</small
-            >
-          </div>
-          <div>
-            <span>{user.paste_count} {user.paste_count === 1 ? "paste" : "pastes"}</span><small
-              >{formatByteSize(user.storage_bytes)} · {user.active_api_key_count} active keys</small
-            >
-          </div>
-          <Link class="button" href={`/admin/users/${user.id}`}>Manage</Link>
+      {#snippet children(checkbox)}
+        <div class="directory">
+          {#if page?.items.length}<div class="directory-row directory-header" aria-hidden="true">
+              <span></span><span>User</span><span>Last login</span><span>Content</span><span
+                >Hosting</span
+              >
+            </div>{/if}
+          {#each page?.items ?? [] as user (user.id)}
+            <article class="directory-row">
+              {@render checkbox(user)}
+              <div>
+                <Link class="directory-name" href={"/admin/users/" + user.id}
+                  ><strong>{user.username}</strong></Link
+                >
+                <small
+                  >{user.role === "owner"
+                    ? "Owner"
+                    : user.role === "admin"
+                      ? "Administrator"
+                      : "User"}</small
+                >
+                {#if !user.enabled}<span class="badge danger">Disabled</span>{/if}
+                {#if user.password_change_required}<small>Password change required</small>{/if}
+              </div>
+              <div>
+                <span
+                  ><span class="directory-caption">Last login: </span>{user.last_login_at
+                    ? formatDate(user.last_login_at)
+                    : "Never logged in"}</span
+                ><small
+                  >{user.active_session_count} active {user.active_session_count === 1
+                    ? "session"
+                    : "sessions"}</small
+                >
+              </div>
+              <div>
+                <Link href={"/admin/pastes?owner_id=" + user.id}
+                  >{user.paste_count}
+                  {user.paste_count === 1 ? "paste" : "pastes"} · {formatByteSize(
+                    user.storage_bytes
+                  )}</Link
+                >
+                <Link href={"/admin/uploads?owner_id=" + user.id}
+                  >{user.upload_count}
+                  {user.upload_count === 1 ? "upload" : "uploads"} · {formatByteSize(
+                    user.upload_bytes
+                  )}</Link
+                >
+              </div>
+              <div>
+                <span
+                  ><span class="directory-caption">Hosting: </span>{user.image_hosting
+                    ? user.file_hosting
+                      ? "Images and files"
+                      : "Images"
+                    : user.file_hosting
+                      ? "Files"
+                      : "Off"}</span
+                >{#if user.image_hosting || user.file_hosting}<small
+                    >{formatByteSize(user.upload_quota_bytes)} quota</small
+                  >{/if}
+              </div>
+            </article>
+          {:else}<p class="empty">No users match these filters.</p>{/each}
         </div>
-      {:else}<div class="empty"><p>No users match these filters.</p></div>{/each}
-    </div>
-    <Pagination {page} params={query} />{:else}<p class="muted">Loading users…</p>{/if}
+      {/snippet}
+    </BulkList>
+    <Pagination {page} params={query} />
+  {/if}
 </AdminLayout>
