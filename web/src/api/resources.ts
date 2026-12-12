@@ -277,3 +277,44 @@ export const deleteAdminApiKey = (keyId: number) =>
   transport<void>(`/admin/api-keys/${id(keyId)}`, { method: "DELETE" });
 
 export type { ApiResult };
+
+export type Upload = Schema["UploadResource"];
+export type Hosting = Schema["Hosting"];
+export const setHosting = (userId: number, json: Schema["HostingUpdate"]) =>
+  transport<void>(`/admin/users/${id(userId)}/hosting`, { method: "PUT", json });
+export const getUploads = async (query: URLSearchParams, admin: boolean) =>
+  (await transport<Schema["UploadPage"]>((admin ? "/admin" : "") + "/uploads?" + query)).data;
+export const getUpload = async (uploadId: string) =>
+  (await transport<Upload>("/uploads/" + id(uploadId))).data;
+export const updateUpload = async (item: Upload, json: Schema["UploadUpdate"]) =>
+  (
+    await transport<Upload>("/uploads/" + id(item.id), {
+      method: "PATCH",
+      json,
+      headers: { "If-Match": item.etag }
+    })
+  ).data;
+export const deleteUpload = (item: Upload) =>
+  transport<void>("/uploads/" + id(item.id), {
+    method: "DELETE",
+    headers: { "If-Match": item.etag }
+  });
+export async function createUpload(
+  file: File,
+  fields: Record<string, string>,
+  key: string,
+  signal: AbortSignal,
+  progress: (percent: number) => void
+) {
+  const body = new FormData();
+  for (const [name, value] of Object.entries(fields)) body.set(name, value);
+  body.set("file", file);
+  return (
+    await transport<Upload>("/uploads", {
+      method: "POST",
+      headers: { "Idempotency-Key": key },
+      body,
+      upload: { signal, progress }
+    })
+  ).data;
+}

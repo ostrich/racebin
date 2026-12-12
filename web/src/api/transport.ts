@@ -42,6 +42,7 @@ export type TransportOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   json?: unknown;
   body?: FormData;
+  upload?: { signal: AbortSignal; progress: (percent: number) => void };
   headers?: HeadersInit;
   invalidateQueries?: boolean;
 };
@@ -60,12 +61,15 @@ export async function transport<T>(
   }
   const { session } = currentState();
   if (session.csrf_token && method !== "GET") headers.set("X-CSRF-Token", session.csrf_token);
-  const response = await fetch(`/api/v1${path}`, {
-    method,
-    body,
-    headers,
-    credentials: "same-origin"
-  });
+  const response =
+    options.upload && options.body
+      ? await sendUpload("/api/v1" + path, options.body, headers, options.upload)
+      : await fetch(`/api/v1${path}`, {
+          method,
+          body,
+          headers,
+          credentials: "same-origin"
+        });
   if (!response.ok) {
     const problem = (await response.json().catch(() => null)) as ProblemDetails | null;
     const error = new ApiError(
@@ -85,4 +89,42 @@ export async function transport<T>(
     readToken: response.headers.get("Read-Token"),
     idempotencyReplayed: response.headers.get("Idempotency-Replayed") === "true"
   };
+}
+
+// Fetch does not expose upload progress. Keep response and session handling shared.
+function sendUpload(
+  path: string,
+  body: FormData,
+  headers: Headers,
+  { signal, progress }: NonNullable<TransportOptions["upload"]>
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    const request = new XMLHttpRequest();
+    request.open("POST", path);
+    headers.forEach((value, key) => request.setRequestHeader(key, value));
+    const abort = () => request.abort();
+    request.upload.onprogress = (e) => {
+      if (e.lengthComputable) progress(Math.floor((100 * e.loaded) / e.total));
+    };
+    request.onerror = () => reject(new Error("Upload connection failed"));
+    request.onabort = () => reject(signal.reason);
+    request.onloadend = () => signal.removeEventListener("abort", abort);
+    request.onload = () => {
+      const responseHeaders = new Headers();
+      for (const line of request.getAllResponseHeaders().trim().split(/\r?\n/)) {
+        const i = line.indexOf(":");
+        if (i > 0) responseHeaders.append(line.slice(0, i), line.slice(i + 1).trim());
+      }
+      resolve(
+        new Response(request.responseText, {
+          status: request.status,
+          statusText: request.statusText,
+          headers: responseHeaders
+        })
+      );
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    request.send(body);
+  });
 }

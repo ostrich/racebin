@@ -1,3 +1,4 @@
+import type { Hosting } from "./api";
 export type User = {
   id: number;
   username: string;
@@ -6,16 +7,20 @@ export type User = {
   password_change_required: boolean;
 };
 
-export type AdminUser = User & {
-  enabled: boolean;
-  created_at: number;
-  last_login_at: number | null;
-  paste_count: number;
-  storage_bytes: number;
-  active_session_count: number;
-  api_key_count: number;
-  active_api_key_count: number;
-};
+export type AdminUser = User &
+  Pick<
+    Hosting,
+    "image_hosting" | "file_hosting" | "upload_quota_bytes" | "upload_bytes" | "upload_count"
+  > & {
+    enabled: boolean;
+    created_at: number;
+    last_login_at: number | null;
+    paste_count: number;
+    storage_bytes: number;
+    active_session_count: number;
+    api_key_count: number;
+    active_api_key_count: number;
+  };
 
 export type Session =
   | {
@@ -25,7 +30,13 @@ export type Session =
       api_key?: never;
       csrf_token?: never;
     }
-  | { authenticated: true; user: User; csrf_token: string; permissions: string[] }
+  | {
+      authenticated: true;
+      hosting?: Hosting;
+      user: User;
+      csrf_token: string;
+      permissions: string[];
+    }
   | {
       authenticated: true;
       api_key: { id: number; name: string; scopes: string[] };
