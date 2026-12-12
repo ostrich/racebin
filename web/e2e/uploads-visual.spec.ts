@@ -155,6 +155,13 @@ test.describe("hosted uploads", { tag: "@visual" }, () => {
     await page.goto("/admin/uploads");
     await expect(page.getByRole("link", { name: "example-user" })).toBeVisible();
     await capture(page, "admin-uploads-desktop");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await capture(page, "admin-uploads-dark-desktop");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await capture(page, "admin-uploads-dark-mobile");
+    await page.emulateMedia({ colorScheme: "light" });
+    await capture(page, "admin-uploads-mobile");
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/admin/users/2");
     await expect(page.getByLabel("Image hosting")).toBeChecked();
     await expect(page.getByLabel("File hosting")).not.toBeChecked();

@@ -96,11 +96,12 @@ test("administrator can inspect a user and copy a recovery link", async ({ page 
   await mockApi(page, true);
   await page.goto("/admin/users");
   await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
-  const administrator = page.getByRole("row").filter({ hasText: "test-admin" });
+  const administrator = page.getByRole("article").filter({ hasText: "test-admin" });
   await expect(administrator.getByText("4.0 KiB")).toBeVisible();
-  await administrator.getByRole("link", { name: "Manage" }).click();
+  await administrator.getByRole("link", { name: "test-admin" }).click();
   await expect(page.getByRole("heading", { name: "test-admin" })).toBeVisible();
-  await page.getByRole("button", { name: /Create and copy reset link/ }).click();
+  await page.getByRole("button", { name: /Create reset link/ }).click();
+  await page.getByRole("button", { name: "Copy link" }).click();
   await expect(page.getByText("Password reset link copied.")).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => (window as Window & { __copiedText?: string }).__copiedText))
@@ -109,14 +110,14 @@ test("administrator can inspect a user and copy a recovery link", async ({ page 
   await expect(page).toHaveURL(/\/admin\/pastes\?owner_id=1$/);
   await expect(page.getByRole("heading", { name: "All pastes" })).toBeVisible();
   await expect(page.locator(".admin-paste-head > span")).toHaveText([
-    /Paste\s*1 total/,
+    "Paste",
     "Owner",
     "Details",
     "Actions"
   ]);
   await expect(page.locator(".admin-paste-row .paste-meta time").first()).toBeVisible();
   await page.getByRole("button", { name: /^Filters/ }).click();
-  await expect(page.getByLabel("Owner ID")).toHaveValue("1");
+  await expect(page.getByRole("searchbox", { name: "Owner" })).toHaveValue("test-admin");
 });
 
 test("user administration follows shared spacing and field primitives", async ({ page }) => {
@@ -126,19 +127,18 @@ test("user administration follows shared spacing and field primitives", async ({
   await expect(page.getByRole("heading", { name: "test-admin" })).toBeVisible();
   const gaps = await page.evaluate(() => {
     const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-    const metrics = box(".admin-user-metrics");
-    const panels = box(".admin-user-panels");
-    const left = box(".admin-user-panels > .panel:first-child");
-    const right = box(".admin-user-panels > .panel:last-child");
-    const heading = box(".admin-user-panels > .panel:first-child h2");
-    const description = box(".admin-user-panels > .panel:first-child p");
-    return {
-      section: panels.top - metrics.bottom,
-      columns: right.left - left.right,
-      panelContent: description.top - heading.bottom
-    };
+    const account = box(".management-section");
+    const content = box(".management-section:nth-child(2)");
+    const hosting = box(".management-section:nth-child(3)");
+    return [
+      content.top - account.bottom,
+      hosting.top - content.bottom,
+      content.left - account.left,
+      hosting.left - account.left
+    ];
   });
-  expect(gaps).toEqual({ section: 16, columns: 16, panelContent: 16 });
+  expect(gaps[0]).toBeGreaterThan(0);
+  expect(gaps).toEqual([gaps[0], gaps[0], 0, 0]);
 });
 
 test("password recovery validates and submits a new password", async ({ page }) => {

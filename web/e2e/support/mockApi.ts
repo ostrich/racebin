@@ -50,6 +50,11 @@ const languages = [
   { id: "javascript", label: "JavaScript", aliases: ["js", "jsx"] }
 ];
 const user = {
+  image_hosting: false,
+  file_hosting: false,
+  upload_quota_bytes: 5368709120,
+  upload_bytes: 0,
+  upload_count: 0,
   id: 1,
   username: "test-admin",
   role: "owner",
@@ -329,15 +334,23 @@ export async function mockApi(
         pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 }
       });
     }
-    if (url.pathname === "/api/v1/admin/summary")
+    if (
+      url.pathname.match(/^\/api\/v1\/admin\/users\/\d+\/sessions$/) &&
+      route.request().method() === "GET"
+    )
       return json(route, {
-        user_count: 2,
-        paste_count: 4,
-        storage_bytes: 8192,
-        active_session_count: 2,
-        active_invitation_count: 1,
-        expiring_invitation_count: 0,
-        password_change_required_count: 0
+        items: [
+          {
+            id: 5,
+            login_ip: "192.0.2.1",
+            client_label: "Firefox · Linux",
+            current: url.pathname.includes("/1/"),
+            created_at: joinedAt,
+            last_used_at: createdAt,
+            expires_at: createdAt
+          }
+        ],
+        pagination: { page: 1, page_size: 100, total_items: 1, total_pages: 1 }
       });
     if (url.pathname === "/api/v1/admin/users") {
       const items = [user, managedUser];

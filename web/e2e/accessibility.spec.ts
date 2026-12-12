@@ -62,3 +62,16 @@ test("opened custom controls expose accessible interaction state", async ({ page
   await expect(grid.locator('[role="gridcell"][tabindex="0"]')).toHaveCount(1);
   await expectNoAccessibilityViolations(page);
 });
+test("administration with filters, selection and recovery open is accessible", async ({ page }) => {
+  await mockApi(page, true);
+  await page.goto("/admin/users");
+  await page.getByRole("button", { name: "Filters" }).click();
+  await page.getByLabel("Select user 2").check();
+  await expectNoAccessibilityViolations(page);
+  await page.goto("/admin/users/1");
+  await expect(page.getByText("This browser")).toBeVisible();
+  await expectNoAccessibilityViolations(page);
+  await page.getByRole("button", { name: "Create reset link" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expectNoAccessibilityViolations(page);
+});

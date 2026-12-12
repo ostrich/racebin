@@ -76,8 +76,9 @@ test("paste list controls separate search, filters, and sorting", async ({ page 
     await expect(page.getByLabel("Format")).toBeVisible();
     if (path === "/explore") await expect(page.getByLabel("Visibility")).toHaveCount(0);
     else await expect(page.getByLabel("Visibility")).toBeVisible();
-    if (path === "/admin/pastes") await expect(page.getByLabel("Owner ID")).toBeVisible();
-    else await expect(page.getByLabel("Owner ID")).toHaveCount(0);
+    if (path === "/admin/pastes")
+      await expect(page.getByRole("searchbox", { name: "Owner" })).toBeVisible();
+    else await expect(page.getByRole("searchbox", { name: "Owner" })).toHaveCount(0);
   }
 });
 
@@ -90,11 +91,11 @@ test("admin paste results form one compact table boundary", async ({ page }) => 
   await mockApi(page, true, { items });
   await page.goto("/admin/pastes");
 
-  await expect(page.locator(".admin-paste-head")).toContainText("24 total");
-  await expect(page.locator(".admin-paste-content > .result-count")).toHaveCount(0);
-  const boundaries = await page.locator(".admin-paste-content").evaluate((element) => {
+  await expect(page.locator(".bulk-toolbar")).toContainText("24 pastes");
+  await expect(page.locator(".section-content > .result-count")).toHaveCount(0);
+  const boundaries = await page.locator(".section-content").evaluate((element) => {
     const toolbar = element.querySelector<HTMLElement>(".list-filter-bar")!;
-    const table = element.querySelector<HTMLElement>(".admin-paste-table")!;
+    const table = element.querySelector<HTMLElement>(".bulk-toolbar")!;
     const head = element.querySelector<HTMLElement>(".admin-paste-head")!;
     return {
       toolbarBorder: getComputedStyle(toolbar).borderBottomWidth,

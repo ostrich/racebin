@@ -82,15 +82,7 @@ test("paste view and administration", { tag: "@visual" }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/pastes/sample-paste");
   await expect(page).toHaveScreenshot("paste-view-desktop.png", screenshot);
-  await page.goto("/admin");
-  await expect(page).toHaveScreenshot("admin-overview-desktop.png", screenshot);
-  await page.goto("/admin/pastes");
-  await expect(page).toHaveScreenshot("admin-pastes-desktop.png", screenshot);
-  await page.goto("/admin/settings");
-  await expect(page.getByRole("button", { name: "Save settings" })).toBeEnabled();
-  await expect(page).toHaveScreenshot("admin-settings-desktop.png", screenshot);
   await page.goto("/admin/invitations");
-  await expect(page).toHaveScreenshot("admin-invitations-desktop.png", screenshot);
   await page.getByRole("button", { name: "Create invitation" }).click();
   await expect(page).toHaveScreenshot("admin-invitation-dialog-desktop.png", screenshot);
   await page.keyboard.press("Escape");
@@ -115,3 +107,41 @@ test("help page", { tag: "@visual" }, async ({ page }) => {
   await waitForStableDocumentLayout(page);
   await expect(page).toHaveScreenshot("help-desktop.png", screenshot);
 });
+
+for (const theme of ["light", "dark"] as const) {
+  for (const [segment, ready] of [
+    ["users", "example-user"],
+    ["users/2", "Login IP:"],
+    ["pastes", "Example paste 1"],
+    ["api-keys", "Automation"],
+    ["settings", "Hosted uploads"],
+    ["audit", "Changed site settings"],
+    ["invitations", "For a new teammate"]
+  ] as const) {
+    test("admin layout " + theme + " " + segment, { tag: "@visual" }, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto("/admin/" + segment);
+      await expect(page.locator(".section-content")).toContainText(ready);
+      for (const [size, width] of [
+        ["desktop", 1440],
+        ["mobile", 390]
+      ] as const) {
+        await page.setViewportSize({ width, height: 900 });
+        await waitForStableDocumentLayout(page);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width
+        );
+        await expect(page).toHaveScreenshot(
+          "admin-" +
+            segment.replace("/2", "-detail") +
+            (theme === "dark" ? "-dark" : "") +
+            "-" +
+            size +
+            ".png",
+          screenshot
+        );
+      }
+    });
+  }
+}
