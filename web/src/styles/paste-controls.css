@@ -149,6 +149,7 @@
     flex-wrap: wrap;
   }
   .paste-search {
+    grid-template-columns: minmax(0, 1fr) auto;
     flex-basis: 100%;
   }
   .filter-toggle {

@@ -124,7 +124,6 @@
   display: none;
 }
 .section-content {
-  container: admin-content / inline-size;
   grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: var(--space-4);
@@ -470,6 +469,9 @@
     gap: var(--space-1);
   }
 }
+.admin-paste-table {
+  container: admin-pastes / inline-size;
+}
 .admin-paste-head,
 .admin-paste-row {
   display: grid;
@@ -524,7 +526,7 @@
 }
 
 /* Four minimum tracks, three gaps and the row padding require 786px. */
-@container admin-content (width < 786px) {
+@container admin-pastes (width < 786px) {
   .admin-paste-head {
     display: none;
   }
@@ -550,7 +552,7 @@
     align-self: center;
   }
 }
-@container admin-content (max-width: 620px) {
+@container admin-pastes (max-width: 620px) {
   .admin-paste-row {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
