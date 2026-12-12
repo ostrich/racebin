@@ -28,13 +28,17 @@ fn is_fingerprinted(path: &str) -> bool {
     let Some((stem, _)) = path.rsplit_once('.') else {
         return false;
     };
-    let Some(hash) = stem.rsplit('-').next() else {
+    // Vite emits eight base64url characters. A hyphen can be part of the hash.
+    let Some((b'-', hash)) = stem
+        .as_bytes()
+        .last_chunk::<9>()
+        .and_then(|suffix| suffix.split_first())
+    else {
         return false;
     };
-    hash.len() >= 8
-        && hash
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+    hash.iter()
+        .copied()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
 }
 
 pub(super) async fn spa(request: HttpRequest) -> HttpResponse {
@@ -146,6 +150,7 @@ mod tests {
     #[test]
     fn only_content_hashed_assets_are_immutable() {
         assert!(is_fingerprinted("app-CV7z6EZ9.js"));
+        assert!(is_fingerprinted("index-C0xm--Nc.js"));
         assert!(is_fingerprinted("InterVariable-D7YiKFrg.woff2"));
         assert!(!is_fingerprinted("theme-init.js"));
         assert!(!is_fingerprinted("favicon-32x32.png"));
