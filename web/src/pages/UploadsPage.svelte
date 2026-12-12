@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { selectRange, countBatchFailures } from "../app/selection";
   import { getUploads, deleteUpload } from "../api";
   import { appState } from "../app/state";
   import { refreshSession } from "../app/session";
@@ -23,16 +24,16 @@
     error = $state(""),
     busy = $state(false);
   const loader = createPageLoader();
-  let selected = $state<string[]>([]),
-    anchor = -1;
-  let chosen = $derived(data?.items.filter((i) => selected.includes(i.id)) ?? []);
+  let selected = $state(new Set<string>());
+  let anchor: string | undefined;
+  let chosen = $derived(data?.items.filter((i) => selected.has(i.id)) ?? []);
   let reload = $state(0);
   $effect(() => {
     const params = new URLSearchParams(query);
     const all = admin;
     void reload;
-    selected = [];
-    anchor = -1;
+    selected = new Set();
+    anchor = undefined;
     error = "";
     return loader.load(() => getUploads(params, all), {
       success: (result) => {
@@ -58,17 +59,16 @@
     }
     void navigate(path + (params.size ? "?" + params : ""));
   }
-  function toggle(index: number, event: MouseEvent) {
+  function toggle(id: string, event: MouseEvent) {
     if (!data) return;
-    const checked = (event.currentTarget as HTMLInputElement).checked;
-    const from = anchor < 0 || !event.shiftKey ? index : anchor;
-    const next = new Set(selected);
-    for (const item of data.items.slice(Math.min(index, from), Math.max(index, from) + 1)) {
-      if (checked) next.add(item.id);
-      else next.delete(item.id);
-    }
-    selected = [...next];
-    anchor = index;
+    selected = selectRange(
+      data.items,
+      selected,
+      event.shiftKey ? anchor : undefined,
+      id,
+      (event.currentTarget as HTMLInputElement).checked
+    );
+    anchor = id;
   }
   async function remove() {
     const items = chosen;
@@ -82,11 +82,7 @@
     )
       return;
     busy = true;
-    let failed = 0;
-    for (let i = 0; i < items.length; i += 4) {
-      const results = await Promise.allSettled(items.slice(i, i + 4).map(deleteUpload));
-      failed += results.filter((r) => r.status === "rejected").length;
-    }
+    const failed = await countBatchFailures(items, deleteUpload);
     if (failed) showNotice("Could not delete " + failed + " uploads. Check for changes.", "error");
     busy = false;
     reload++;
@@ -269,10 +265,11 @@
         ><input
           type="checkbox"
           disabled={!data.items.length}
+          indeterminate={chosen.length > 0 && chosen.length < data.items.length}
           checked={!!data.items.length && chosen.length === data.items.length}
           onchange={(e) => {
-            selected = e.currentTarget.checked ? (data?.items.map((i) => i.id) ?? []) : [];
-            anchor = -1;
+            selected = new Set(e.currentTarget.checked ? data?.items.map((i) => i.id) : []);
+            anchor = undefined;
           }}
         /> Select all on page</label
       >
@@ -297,13 +294,13 @@
       class:tiles={(admin ? adminView : $uploadView) === "grid"}
       class:admin-upload-list={admin && adminView === "list"}
     >
-      {#each data.items as item, index (item.id)}
+      {#each data.items as item (item.id)}
         <article class="panel upload-card">
           <input
             type="checkbox"
             aria-label={"Select " + item.filename}
-            checked={selected.includes(item.id)}
-            onclick={(event) => toggle(index, event)}
+            checked={selected.has(item.id)}
+            onclick={(event) => toggle(item.id, event)}
           />
           <Link class="upload-open" href={"/uploads/" + item.id}>
             {#if item.thumbnail_url}<img

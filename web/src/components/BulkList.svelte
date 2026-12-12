@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends {id:string|number}">
+  import { selectRange, countBatchFailures } from "../app/selection";
   import type { Snippet } from "svelte";
   import { confirmAction } from "../app/confirmations";
   import { showNotice } from "../app/notices";
@@ -26,32 +27,31 @@
     refresh: () => void;
     children: Snippet<[Snippet<[T]>]>;
   } = $props();
-  let selected = $state(new Set<T>()),
-    anchor = $state<T>(),
+  let selected = $state(new Set<T["id"]>()),
+    anchor = $state<T["id"]>(),
     busy = $state(false),
     index = $state(0);
   let rows = $derived(items.filter(eligible));
   $effect(() => {
-    items;
+    rows;
     selected = new Set();
     anchor = undefined;
     index = 0;
   });
   function toggle(item: T, event: MouseEvent) {
-    const next = new Set(selected);
-    const start = event.shiftKey && anchor ? rows.indexOf(anchor) : rows.indexOf(item),
-      end = rows.indexOf(item);
-    for (const row of rows.slice(Math.min(start, end), Math.max(start, end) + 1)) {
-      if ((event.currentTarget as HTMLInputElement).checked) next.add(row);
-      else next.delete(row);
-    }
-    selected = next;
-    anchor = item;
+    selected = selectRange(
+      rows,
+      selected,
+      event.shiftKey ? anchor : undefined,
+      item.id,
+      (event.currentTarget as HTMLInputElement).checked
+    );
+    anchor = item.id;
   }
   async function run() {
     const action = actions[index];
     if (!action || busy) return;
-    const targets = [...selected];
+    const targets = rows.filter((row) => selected.has(row.id));
     if (
       !(await confirmAction({
         title: action.label + "?",
@@ -65,13 +65,7 @@
     try {
       let failed = 0;
       if (action.batch) await action.batch(targets);
-      else if (action.each) {
-        const execute = action.each;
-        for (let i = 0; i < targets.length; i += 4) {
-          const results = await Promise.allSettled(targets.slice(i, i + 4).map(execute));
-          failed += results.filter((r) => r.status === "rejected").length;
-        }
-      }
+      else if (action.each) failed = await countBatchFailures(targets, action.each);
       showNotice(
         failed
           ? `${failed} of ${targets.length} failed. Check permissions and changes before retrying.`
@@ -92,7 +86,7 @@
     type="checkbox"
     aria-label={"Select " + noun + " " + row.id}
     disabled={!eligible(row)}
-    checked={selected.has(row)}
+    checked={selected.has(row.id)}
     onclick={(e) => toggle(row, e)}
   />
 {/snippet}
@@ -105,7 +99,7 @@
           checked={selected.size === rows.length}
           indeterminate={selected.size > 0 && selected.size < rows.length}
           onchange={(e) => {
-            selected = new Set(e.currentTarget.checked ? rows : []);
+            selected = new Set(e.currentTarget.checked ? rows.map((row) => row.id) : []);
             anchor = undefined;
           }}
         />

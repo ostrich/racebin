@@ -211,6 +211,9 @@ test("paste checkboxes support range selection and indeterminate select-all", as
   await selectAll.uncheck();
   await expect(page.getByRole("button", { name: "Move", exact: true })).toBeDisabled();
 
+  await fourth.click({ modifiers: ["Shift"] });
+  await expect(page.getByRole("button", { name: "Move 1" })).toBeEnabled();
+  await fourth.uncheck();
   await first.check();
   await fourth.click({ modifiers: ["Shift"] });
   const moveRequest = page.waitForRequest(

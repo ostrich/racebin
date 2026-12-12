@@ -15,6 +15,7 @@
   import PasteRows from "../components/PasteRows.svelte";
   import { confirmAction } from "../app/confirmations";
   import { showNotice } from "../app/notices";
+  import { selectRange } from "../app/selection";
   import { correctPage } from "../app/pagination";
   import { createPageLoader } from "../app/pageLoader";
   import { pasteQuery } from "../app/pasteQuery";
@@ -43,7 +44,7 @@
   let loading = $state(false);
   let reloadToken = $state(0);
   let selected = $state(new Set<string>());
-  let selectAllCheckbox = $state<HTMLInputElement>();
+  let anchor: string | undefined;
   let folderNameDialog: TextInputDialog;
   let currentFolderId = $derived(
     appliedQuery.get("folder_id") ? Number(appliedQuery.get("folder_id")) : null
@@ -61,13 +62,15 @@
   );
   const pageLoader = createPageLoader();
 
-  $effect(() => {
-    if (!selectAllCheckbox || !page) return;
-    selectAllCheckbox.indeterminate = selected.size > 0 && selected.size < page.items.length;
-  });
+  function selectPaste(id: string, checked: boolean, extend: boolean) {
+    if (!page) return;
+    selected = selectRange(page.items, selected, extend ? anchor : undefined, id, checked);
+    if (!extend || !anchor) anchor = id;
+  }
 
   $effect(() => {
     reloadToken;
+    anchor = undefined;
     const pending = request();
     const requestedQuery = pending.query;
     loading = true;
@@ -89,6 +92,7 @@
       {
         success: ([result, loadedFolders]) => {
           if (correctPage(result, requestedQuery)) return;
+          anchor = undefined;
           const sameQuery = appliedQuery.toString() === requestedQuery.toString();
           selected = new Set(
             sameQuery
@@ -269,11 +273,12 @@
           </div>
           <label class="select-all-pastes"
             ><input
-              bind:this={selectAllCheckbox}
+              indeterminate={selected.size > 0 && selected.size < page.items.length}
               type="checkbox"
               disabled={!page.items.length}
               checked={page.items.length > 0 && selected.size === page.items.length}
               onchange={(event) => {
+                anchor = undefined;
                 selected = event.currentTarget.checked
                   ? new Set(page?.items.map((item) => item.id))
                   : new Set();
@@ -310,7 +315,8 @@
         selectable={mine}
         context={mine ? "workspace" : "public"}
         view={$uiPreferences.pasteListView}
-        bind:selected
+        {selected}
+        onselect={selectPaste}
         folderNames={mine ? folderNames : undefined}
         onremoved={mine ? pasteRemoved : undefined}
       />

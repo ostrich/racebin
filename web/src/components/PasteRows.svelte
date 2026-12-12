@@ -16,7 +16,8 @@
     ownerNames,
     filterable = false,
     selectable = false,
-    selected = $bindable(new Set<string>()),
+    selected = new Set<string>(),
+    onselect,
     folderNames,
     view = "normal",
     context = "public",
@@ -29,18 +30,13 @@
     filterable?: boolean;
     selectable?: boolean;
     selected?: Set<string>;
+    onselect?: (id: string, checked: boolean, extend: boolean) => void;
     folderNames?: Map<number, string>;
     view?: PasteListView;
     context?: "public" | "workspace" | "admin";
     checkbox?: import("svelte").Snippet<[Paste]>;
     onremoved?: (paste: Paste) => void;
   } = $props();
-
-  let rangeAnchor = $state<number | null>(null);
-  $effect(() => {
-    items;
-    rangeAnchor = null;
-  });
 
   function filterUrl(key: string, value: string): string {
     const params = new URLSearchParams(location.search);
@@ -74,26 +70,6 @@
       showNotice(error instanceof Error ? error.message : "Request failed", "error");
     }
   }
-
-  function selectPaste(index: number, checked: boolean, extendRange: boolean): void {
-    const next = new Set(selected);
-    if (extendRange && rangeAnchor !== null) {
-      const start = Math.min(rangeAnchor, index);
-      const end = Math.max(rangeAnchor, index);
-      for (const paste of items.slice(start, end + 1)) {
-        if (checked) next.add(paste.id);
-        else next.delete(paste.id);
-      }
-    } else {
-      const id = items[index]?.id;
-      if (id) {
-        if (checked) next.add(id);
-        else next.delete(id);
-      }
-    }
-    if (!extendRange || rangeAnchor === null) rangeAnchor = index;
-    selected = next;
-  }
 </script>
 
 {#if items.length === 0}
@@ -117,7 +93,7 @@
       class:mobile-stack={context !== "admin" && view !== "compact"}
       class:admin-paste-list={context === "admin"}
     >
-      {#each items as paste, index (paste.id)}
+      {#each items as paste (paste.id)}
         <article
           class="paste-row paste-list-row"
           class:selectable
@@ -156,7 +132,8 @@
                 aria-describedby="paste-range-selection-help"
                 title="Shift-click to select a range"
                 checked={selected.has(paste.id)}
-                onclick={(event) => selectPaste(index, event.currentTarget.checked, event.shiftKey)}
+                onclick={(event) =>
+                  onselect?.(paste.id, event.currentTarget.checked, event.shiftKey)}
               />{/if}
             <div class="paste-row-identity">
               <Link class="paste-title" href={`/pastes/${paste.id}`}
