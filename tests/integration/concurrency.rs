@@ -140,13 +140,15 @@ pub(super) async fn concurrency_contract(repo: Database) {
             &repo,
             &invitation,
             "invitation-winner-a",
-            "correct horse battery staple a"
+            "correct horse battery staple a",
+            "127.0.0.1"
         ),
         accounts::redeem_invitation(
             &repo,
             &invitation,
             "invitation-winner-b",
-            "correct horse battery staple b"
+            "correct horse battery staple b",
+            "127.0.0.1"
         )
     );
     assert_eq!([left, right].into_iter().filter(Result::is_ok).count(), 1);

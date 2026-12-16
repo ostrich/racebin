@@ -646,7 +646,7 @@ async fn create_password_reset_with_authority(
     Ok(token)
 }
 
-pub async fn reset_password(repo: &Database, token: &str, password: &str) -> DomainResult<()> {
+pub async fn reset_password(repo: &Database, token: &str, password: &str) -> DomainResult<i64> {
     let token_hash = hash(token);
     let valid: Option<i64> = sqlx::query_scalar(
         "SELECT r.user_id FROM password_reset_tokens r JOIN users u ON u.id=r.user_id
@@ -702,7 +702,8 @@ pub async fn reset_password(repo: &Database, token: &str, password: &str) -> Dom
         .execute(&mut *tx)
         .await
         .map_err(DomainError::from)?;
-    tx.commit().await.map_err(DomainError::from)
+    tx.commit().await.map_err(DomainError::from)?;
+    Ok(user_id)
 }
 
 pub async fn revoke_sessions(repo: &Database, user_id: i64) -> DomainResult<bool> {

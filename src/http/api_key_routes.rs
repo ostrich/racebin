@@ -153,10 +153,16 @@ pub(crate) async fn create_key(
         .create_api_key(&value, &body.name, &body.scopes)
         .await
     {
-        Ok((key, token)) => HttpResponse::Created().json(contract::ApiKeyCreatedResponse {
-            key: key.into(),
-            token,
-        }),
+        Ok((key, token)) => {
+            Event::key(Action::CreateKey, &key)
+                .details(serde_json::json!({"scopes":key.scopes}))
+                .record(&services.storage, &audit_actor(&req, &value))
+                .await;
+            HttpResponse::Created().json(contract::ApiKeyCreatedResponse {
+                key: key.into(),
+                token,
+            })
+        }
         Err(e) => domain_error(e),
     }
 }
@@ -189,11 +195,25 @@ pub(crate) async fn update_key(
         Ok(v) => v,
         Err(r) => return r,
     };
+    let target = match api_keys::get(&services.storage, *id).await {
+        Ok(key) => key,
+        Err(e) => return domain_error(e),
+    };
     match services
         .set_api_key_enabled(&value, *id, body.enabled)
         .await
     {
-        Ok(true) => HttpResponse::NoContent().finish(),
+        Ok(true) => {
+            if let Some(key) = target.filter(|k| k.enabled != body.enabled) {
+                Event::key(Action::KeyAccess, &key)
+                    .details(
+                        serde_json::json!({"enabled":{"before":key.enabled,"after":body.enabled}}),
+                    )
+                    .record(&services.storage, &audit_actor(&req, &value))
+                    .await;
+            }
+            HttpResponse::NoContent().finish()
+        }
         Ok(false) => error(StatusCode::NOT_FOUND, "not_found", "API key not found"),
         Err(e) => domain_error(e),
     }
@@ -225,8 +245,19 @@ pub(crate) async fn delete_key(
         Ok(v) => v,
         Err(r) => return r,
     };
+    let target = match api_keys::get(&services.storage, *id).await {
+        Ok(key) => key,
+        Err(e) => return domain_error(e),
+    };
     match services.delete_api_key(&value, *id).await {
-        Ok(true) => HttpResponse::NoContent().finish(),
+        Ok(true) => {
+            if let Some(key) = target {
+                Event::key(Action::DeleteKey, &key)
+                    .record(&services.storage, &audit_actor(&req, &value))
+                    .await;
+            }
+            HttpResponse::NoContent().finish()
+        }
         Ok(false) => error(StatusCode::NOT_FOUND, "not_found", "API key not found"),
         Err(e) => domain_error(e),
     }

@@ -73,3 +73,23 @@ pub async fn list_page(
         total_items,
     })
 }
+
+/// Never retain an arbitrary login string (it may even be a misplaced password).
+pub async fn failed_login(repo: &Database, username: &str, client: String) {
+    let id = match sqlx::query_scalar::<_, i64>("SELECT id FROM users WHERE username=$1")
+        .bind(username)
+        .fetch_optional(repo.pool())
+        .await
+    {
+        Ok(id) => id,
+        Err(e) => {
+            log::error!("Failed to resolve login audit target: {e}");
+            None
+        }
+    };
+    let event = match id {
+        Some(id) => Event::user(Action::FailedLogin, id),
+        None => Event::new(Action::FailedLogin),
+    };
+    event.record(repo, &Actor::browser(None, client)).await;
+}

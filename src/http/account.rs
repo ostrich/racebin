@@ -231,41 +231,51 @@ pub(crate) async fn login(
             )
             .await
             {
-                Ok((token, csrf, _)) => HttpResponse::Ok()
-                    .cookie(cookies::session_cookie(
-                        token,
-                        body.remember.unwrap_or(false),
-                    ))
-                    .json(contract::SessionCreatedResponse {
-                        hosting: match crate::uploads::hosting(&services.storage, user.id).await {
-                            Ok(policy) => policy,
-                            Err(e) => return domain_error(e),
-                        },
-                        permissions: if user.is_owner() {
-                            crate::pastes::OWNER_PERMISSIONS
-                                .iter()
-                                .chain(crate::pastes::ADMIN_PERMISSIONS)
-                                .map(|p| p.id().to_owned())
-                                .collect()
-                        } else if user.is_admin() {
-                            crate::pastes::ADMIN_PERMISSIONS
-                                .iter()
-                                .map(|p| p.id().to_owned())
-                                .collect()
-                        } else {
-                            Vec::new()
-                        },
-                        user: user.into_user().into(),
-                        csrf_token: csrf,
-                    }),
+                Ok((token, csrf, _)) => {
+                    Event::user(Action::Login, user.id)
+                        .record(&services.storage, &Actor::browser(Some(user.id), client))
+                        .await;
+                    HttpResponse::Ok()
+                        .cookie(cookies::session_cookie(
+                            token,
+                            body.remember.unwrap_or(false),
+                        ))
+                        .json(contract::SessionCreatedResponse {
+                            hosting: match crate::uploads::hosting(&services.storage, user.id).await
+                            {
+                                Ok(policy) => policy,
+                                Err(e) => return domain_error(e),
+                            },
+                            permissions: if user.is_owner() {
+                                crate::pastes::OWNER_PERMISSIONS
+                                    .iter()
+                                    .chain(crate::pastes::ADMIN_PERMISSIONS)
+                                    .map(|p| p.id().to_owned())
+                                    .collect()
+                            } else if user.is_admin() {
+                                crate::pastes::ADMIN_PERMISSIONS
+                                    .iter()
+                                    .map(|p| p.id().to_owned())
+                                    .collect()
+                            } else {
+                                Vec::new()
+                            },
+                            user: user.into_user().into(),
+                            csrf_token: csrf,
+                        })
+                }
                 Err(e) => domain_error(e),
             }
         }
-        Ok(None) => error(
-            StatusCode::UNAUTHORIZED,
-            "invalid_credentials",
-            "Invalid username or password",
-        ),
+        Ok(None) => {
+            // Only verified attempts reach this branch; throttled requests never append events.
+            crate::instance::audit::failed_login(&services.storage, &body.username, client).await;
+            error(
+                StatusCode::UNAUTHORIZED,
+                "invalid_credentials",
+                "Invalid username or password",
+            )
+        }
         Err(e) => domain_error(e),
     }
 }
@@ -303,6 +313,11 @@ pub(crate) async fn logout(req: HttpRequest, services: web::Data<PasteService>) 
         if let Err(e) = accounts::delete_session(&services.storage, cookie.value()).await {
             return domain_error(e);
         }
+    }
+    if let Some(id) = value.user_id() {
+        Event::user(Action::Logout, id)
+            .record(&services.storage, &audit_actor(&req, &value))
+            .await;
     }
     HttpResponse::NoContent()
         .cookie(
@@ -373,7 +388,15 @@ pub(crate) async fn change_password(
         Err(error) => Err(error),
     };
     match result {
-        Ok(true) => HttpResponse::NoContent().finish(),
+        Ok(true) => {
+            Event::user(Action::Password, value.user.id)
+                .record(
+                    &services.storage,
+                    &Actor::browser(Some(value.user.id), auth::client_address(&req)),
+                )
+                .await;
+            HttpResponse::NoContent().finish()
+        }
         Ok(false) => error(
             StatusCode::UNAUTHORIZED,
             "invalid_credentials",
@@ -434,7 +457,12 @@ pub(crate) async fn reset_password(
         return response;
     }
     match accounts::reset_password(&services.storage, &token, &body.new_password).await {
-        Ok(()) => HttpResponse::NoContent().finish(),
+        Ok(id) => {
+            Event::user(Action::Reset, id)
+                .record(&services.storage, &Actor::browser(Some(id), client))
+                .await;
+            HttpResponse::NoContent().finish()
+        }
         Err(value) => {
             if let Err(error) =
                 accounts::record_password_reset_failure(&services.storage, &client).await
@@ -499,7 +527,9 @@ pub(crate) async fn redeem_invitation(
     let token = token.into_inner();
     let username = body.username.clone();
     let password = body.password.clone();
-    match accounts::redeem_invitation(&services.storage, &token, &username, &password).await {
+    match accounts::redeem_invitation(&services.storage, &token, &username, &password, &client)
+        .await
+    {
         Ok(user) => match accounts::create_session(
             &services.storage,
             &user,

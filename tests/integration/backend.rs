@@ -326,7 +326,7 @@ pub(super) async fn backend_contract(repo: Database) {
         .await
         .unwrap();
     let invalid_invitation =
-        accounts::redeem_invitation(&repo, "invalid-token", "valid-name", "short")
+        accounts::redeem_invitation(&repo, "invalid-token", "valid-name", "short", "127.0.0.1")
             .await
             .unwrap_err();
     assert_eq!(invalid_invitation.code, "invalid_invitation");
@@ -350,6 +350,7 @@ pub(super) async fn backend_contract(repo: Database) {
         &invitation,
         "invited-user",
         "another correct horse battery staple",
+        "127.0.0.1",
     )
     .await
     .unwrap();

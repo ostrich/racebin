@@ -126,6 +126,7 @@ pub async fn redeem_invitation(
     token: &str,
     username: &str,
     password: &str,
+    client: &str,
 ) -> DomainResult<VerifiedUser> {
     let _write_guard = repo.lock_writes().await;
     let username = validate_username(username)?.to_string();
@@ -181,6 +182,16 @@ pub async fn redeem_invitation(
         .execute(&mut *tx)
         .await
         .map_err(DomainError::from)?;
+    use crate::instance::audit::{Action, Actor, Event};
+    let creator: i64 = sqlx::query_scalar("SELECT created_by_user_id FROM invitations WHERE id=$1")
+        .bind(invitation_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    Event::new(Action::Redeem)
+        .target(invitation_id, None)
+        .affected(Some(creator))
+        .insert(&mut tx, &Actor::browser(Some(id), client.to_owned()))
+        .await?;
     tx.commit().await.map_err(DomainError::from)?;
     Ok(VerifiedUser {
         user: User {
