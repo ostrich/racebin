@@ -2,6 +2,7 @@ use super::*;
 use racebin::pastes::ErrorKind;
 
 pub(super) async fn backend_contract(repo: Database) {
+    let actor = |id| racebin::instance::audit::Actor::browser(Some(id), "127.0.0.1".into());
     let initial_settings = racebin::instance::settings::initialize(&repo, &racebin::args::ARGS)
         .await
         .unwrap();
@@ -23,7 +24,9 @@ pub(super) async fn backend_contract(repo: Database) {
         .unwrap_err();
     assert_eq!(owner_protected.code, "owner_protected");
     accounts::set_role(&repo, 2, true).await.unwrap();
-    accounts::transfer_ownership(&repo, 1, 2).await.unwrap();
+    accounts::transfer_ownership(&repo, &actor(1), 2)
+        .await
+        .unwrap();
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT is_owner FROM users WHERE id=2")
             .fetch_one(repo.pool())
@@ -31,14 +34,17 @@ pub(super) async fn backend_contract(repo: Database) {
             .unwrap(),
         1
     );
-    accounts::transfer_ownership(&repo, 2, 1).await.unwrap();
+    accounts::transfer_ownership(&repo, &actor(2), 1)
+        .await
+        .unwrap();
     accounts::set_role(&repo, 2, false).await.unwrap();
     let mut changed_settings = initial_settings.clone();
     changed_settings.site_name = "Contract site".into();
     changed_settings.public_explore_enabled = false;
-    let changed_settings = racebin::instance::settings::replace(&repo, 1, &changed_settings)
-        .await
-        .unwrap();
+    let changed_settings =
+        racebin::instance::settings::replace(&repo, &actor(1), &changed_settings)
+            .await
+            .unwrap();
     assert_eq!(changed_settings.site_name, "Contract site");
     assert!(!changed_settings.public_explore_enabled);
     sqlx::query("UPDATE users SET is_owner=0 WHERE id=1")
@@ -246,14 +252,14 @@ pub(super) async fn backend_contract(repo: Database) {
     use accounts::AccountAction;
     for ids in [&[2, 9999], &[1, 2], &[2, 2]] {
         assert!(
-            accounts::bulk_accounts(&repo, 1, ids, AccountAction::EnableFiles)
+            accounts::bulk_accounts(&repo, &actor(1), ids, AccountAction::EnableFiles)
                 .await
                 .is_err()
         );
     }
     let before = accounts::admin_user(&repo, 2).await.unwrap().unwrap();
     assert!(!before.file_hosting);
-    accounts::bulk_accounts(&repo, 1, &[2], AccountAction::EnableImages)
+    accounts::bulk_accounts(&repo, &actor(1), &[2], AccountAction::EnableImages)
         .await
         .unwrap();
     let after = accounts::admin_user(&repo, 2).await.unwrap().unwrap();
@@ -279,7 +285,7 @@ pub(super) async fn backend_contract(repo: Database) {
     assert_eq!(filtered.items[0].id, 2);
     assert!(!after.file_hosting);
     assert_eq!(after.upload_quota_bytes, before.upload_quota_bytes);
-    accounts::bulk_accounts(&repo, 1, &[2], AccountAction::DisableImages)
+    accounts::bulk_accounts(&repo, &actor(1), &[2], AccountAction::DisableImages)
         .await
         .unwrap();
     let (second, _, _) =

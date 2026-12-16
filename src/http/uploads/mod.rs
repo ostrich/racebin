@@ -384,16 +384,11 @@ pub(crate) async fn delete_upload(
         .await
         .map_err(domain_error));
     if p.user_id() != Some(row.owner_id) {
-        let _ = crate::instance::audit::record(
-            &services.storage,
-            &p,
-            "upload.deleted",
-            "upload",
-            Some(row.id),
-            None,
-            serde_json::json!({"owner_id":row.owner_id}),
-        )
-        .await;
+        Event::new(Action::DeleteUpload)
+            .target(row.id, Some(row.filename))
+            .affected(Some(row.owner_id))
+            .record(&services.storage, &audit_actor(&req, &p))
+            .await;
     }
     HttpResponse::NoContent().finish()
 }

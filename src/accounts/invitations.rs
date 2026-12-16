@@ -5,11 +5,20 @@ pub async fn create_invitation(
     created_by_user_id: i64,
     comment: Option<&str>,
 ) -> DomainResult<String> {
+    issue_invitation(repo, created_by_user_id, comment)
+        .await
+        .map(|(_, token)| token)
+}
+pub async fn issue_invitation(
+    repo: &Database,
+    created_by_user_id: i64,
+    comment: Option<&str>,
+) -> DomainResult<(i64, String)> {
     let token = random_token(64);
     let now = unix_timestamp();
-    sqlx::query(
+    let id = sqlx::query_scalar(
         "INSERT INTO invitations(token_hash,token,created_by_user_id,comment,created_at,expires_at)
-         VALUES($1,$2,$3,$4,$5,$6)",
+         VALUES($1,$2,$3,$4,$5,$6) RETURNING id",
     )
     .bind(hash(&token))
     .bind(&token)
@@ -17,10 +26,10 @@ pub async fn create_invitation(
     .bind(comment)
     .bind(now)
     .bind(now + 86400)
-    .execute(repo.pool())
+    .fetch_one(repo.pool())
     .await
     .map_err(DomainError::from)?;
-    Ok(token)
+    Ok((id, token))
 }
 
 pub async fn list_invitations(

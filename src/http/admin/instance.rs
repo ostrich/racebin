@@ -102,22 +102,10 @@ pub(crate) async fn admin_replace_settings(
         updated_at: current.updated_at,
         updated_by_user_id: current.updated_by_user_id,
     };
-    match crate::instance::settings::replace(&services.storage, value.user_id().unwrap(), &next)
+    match crate::instance::settings::replace(&services.storage, &audit_actor(&req, &value), &next)
         .await
     {
-        Ok(v) => {
-            let _ = crate::instance::audit::record(
-                &services.storage,
-                &value,
-                "instance.settings_changed",
-                "instance",
-                Some("1".into()),
-                None,
-                &body.0,
-            )
-            .await;
-            HttpResponse::Ok().json(InstanceSettingsResource::from(v))
-        }
+        Ok(v) => HttpResponse::Ok().json(InstanceSettingsResource::from(v)),
         Err(e) => domain_error(e),
     }
 }

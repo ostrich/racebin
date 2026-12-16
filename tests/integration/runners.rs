@@ -171,6 +171,7 @@ async fn managed_target_contract(repo: &Database) {
         .execute(repo.pool())
         .await
         .unwrap();
+    let actor = racebin::instance::audit::Actor::browser(Some(1), "127.0.0.1".into());
     let non_owner = AdminTargetAuthority::new(None);
     let owner = AdminTargetAuthority::new(Some(1));
     let (key, _) = api_keys::create(repo, Some(110), "managed key", &["paste:read".into()])
@@ -185,7 +186,7 @@ async fn managed_target_contract(repo: &Database) {
     );
     accounts::set_role(repo, 110, true).await.unwrap();
     assert_eq!(
-        accounts::update_user_managed(repo, 110, Some(false), None, non_owner)
+        accounts::update_user_managed(repo, 110, Some(false), None, non_owner, &actor)
             .await
             .unwrap_err()
             .code,
@@ -236,7 +237,7 @@ async fn managed_target_contract(repo: &Database) {
             .is_ok()
     );
     assert!(
-        accounts::update_user_managed(repo, 110, Some(true), None, owner)
+        accounts::update_user_managed(repo, 110, Some(true), None, owner, &actor)
             .await
             .is_ok()
     );
@@ -248,7 +249,7 @@ async fn managed_target_contract(repo: &Database) {
         .await
         .unwrap();
     assert_eq!(
-        accounts::update_user_managed(repo, 111, None, Some(true), owner)
+        accounts::update_user_managed(repo, 111, None, Some(true), owner, &actor)
             .await
             .unwrap_err()
             .code,

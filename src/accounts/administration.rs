@@ -1,3 +1,21 @@
+use crate::instance::audit::{changes, Action, Actor, Event};
+use serde_json::{json, Value};
+
+async fn account_snapshot(
+    tx: &mut sqlx::Transaction<'_, sqlx::Any>,
+    id: i64,
+) -> DomainResult<Value> {
+    let (role, enabled, images, files, quota): (String, i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT role,enabled,image_hosting,file_hosting,upload_quota_bytes FROM users WHERE id=$1",
+    )
+    .bind(id)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(
+        json!({"role":role,"enabled":enabled!=0,"image_hosting":images!=0,"file_hosting":files!=0,"upload_quota_bytes":quota}),
+    )
+}
+
 use super::lifecycle::AccountState;
 use super::*;
 
@@ -240,8 +258,9 @@ pub async fn update_user_managed(
     enabled: Option<bool>,
     admin: Option<bool>,
     authority: AdminTargetAuthority,
+    actor: &Actor,
 ) -> DomainResult<()> {
-    update_user_with_authority(repo, id, enabled, admin, Some(authority)).await
+    update_user_with_authority(repo, id, enabled, admin, Some((authority, actor))).await
 }
 
 async fn update_user_with_authority(
@@ -249,17 +268,34 @@ async fn update_user_with_authority(
     id: i64,
     enabled: Option<bool>,
     admin: Option<bool>,
-    authority: Option<AdminTargetAuthority>,
+    authority: Option<(AdminTargetAuthority, &Actor)>,
 ) -> DomainResult<()> {
     let _write_guard = repo.lock_writes().await;
     let mut tx = repo.pool().begin().await.map_err(DomainError::from)?;
-    if let Some(authority) = authority {
+    if let Some((authority, actor)) = authority {
         require_manageable_target(repo, &mut tx, id, authority).await?;
         if admin.is_some() {
             authority.require_current_owner(repo, &mut tx).await?;
         }
+        let before = account_snapshot(&mut tx, id).await?;
+        apply_update(repo, &mut tx, id, enabled, admin).await?;
+        let diff = changes(before, account_snapshot(&mut tx, id).await?);
+        if diff != json!({}) {
+            Event::user(
+                if admin.is_some() {
+                    Action::Role
+                } else {
+                    Action::Access
+                },
+                id,
+            )
+            .details(diff)
+            .insert(&mut tx, actor)
+            .await?;
+        }
+    } else {
+        apply_update(repo, &mut tx, id, enabled, admin).await?;
     }
-    apply_update(repo, &mut tx, id, enabled, admin).await?;
     tx.commit().await.map_err(DomainError::from)
 }
 async fn apply_update(
@@ -345,7 +381,7 @@ pub enum AccountAction {
 
 pub async fn bulk_accounts(
     repo: &Database,
-    actor: i64,
+    actor: &Actor,
     ids: &[i64],
     action: AccountAction,
 ) -> DomainResult<()> {
@@ -362,17 +398,20 @@ pub async fn bulk_accounts(
     } else {
         "SELECT role,is_owner FROM users WHERE id=$1"
     };
+    let group = uuid::Uuid::new_v4().to_string();
     for id in sorted {
         let target: Option<(String, i64)> = sqlx::query_as(sql)
             .bind(id)
             .fetch_optional(&mut *tx)
             .await?;
-        if id == actor || !matches!(target,Some((role,0)) if role=="user") {
+        if Some(id) == actor.id || !matches!(target,Some((role,0)) if role=="user") {
             return Err(DomainError::forbidden_code(
                 "protected_account",
                 "Bulk actions require ordinary user accounts",
             ));
         }
+        let before = account_snapshot(&mut tx, id).await?;
+        let mut count = None;
         match action {
             AccountAction::Enable | AccountAction::Disable => {
                 apply_update(
@@ -385,10 +424,13 @@ pub async fn bulk_accounts(
                 .await?
             }
             AccountAction::SignOut => {
-                sqlx::query("DELETE FROM sessions WHERE user_id=$1")
-                    .bind(id)
-                    .execute(&mut *tx)
-                    .await?;
+                count = Some(
+                    sqlx::query("DELETE FROM sessions WHERE user_id=$1")
+                        .bind(id)
+                        .execute(&mut *tx)
+                        .await?
+                        .rows_affected(),
+                );
             }
             AccountAction::EnableImages | AccountAction::DisableImages => {
                 sqlx::query("UPDATE users SET image_hosting=$2 WHERE id=$1")
@@ -405,6 +447,16 @@ pub async fn bulk_accounts(
                     .await?;
             }
         }
+        let mut details = changes(before, account_snapshot(&mut tx, id).await?);
+        details["action"] = json!(action);
+        if let Some(n) = count {
+            details["sessions_revoked"] = json!(n);
+        }
+        Event::user(Action::Bulk, id)
+            .group(&group)
+            .details(details)
+            .insert(&mut tx, actor)
+            .await?;
     }
     tx.commit().await?;
     Ok(())
@@ -412,9 +464,12 @@ pub async fn bulk_accounts(
 
 pub async fn transfer_ownership(
     repo: &Database,
-    current_owner_id: i64,
+    actor: &Actor,
     target_id: i64,
 ) -> DomainResult<()> {
+    let current_owner_id = actor
+        .id
+        .ok_or_else(|| DomainError::forbidden("Owner required"))?;
     if current_owner_id == target_id {
         return Err(DomainError::validation_code(
             "invalid_owner",
@@ -468,6 +523,9 @@ pub async fn transfer_ownership(
         .execute(&mut *tx)
         .await
         .map_err(DomainError::from)?;
+    Event::user(Action::Transfer, target_id)
+        .insert(&mut tx, actor)
+        .await?;
     tx.commit().await.map_err(DomainError::from)
 }
 
@@ -668,17 +726,17 @@ pub async fn revoke_sessions_managed(
     repo: &Database,
     user_id: i64,
     authority: AdminTargetAuthority,
-) -> DomainResult<bool> {
+) -> DomainResult<u64> {
     let _write_guard = repo.lock_writes().await;
     let mut tx = repo.pool().begin().await.map_err(DomainError::from)?;
     require_manageable_target(repo, &mut tx, user_id, authority).await?;
-    sqlx::query("DELETE FROM sessions WHERE user_id=$1")
+    let result = sqlx::query("DELETE FROM sessions WHERE user_id=$1")
         .bind(user_id)
         .execute(&mut *tx)
         .await
         .map_err(DomainError::from)?;
     tx.commit().await.map_err(DomainError::from)?;
-    Ok(true)
+    Ok(result.rows_affected())
 }
 
 pub async fn set_hosting(
@@ -688,6 +746,7 @@ pub async fn set_hosting(
     files: bool,
     quota: i64,
     authority: AdminTargetAuthority,
+    actor: &Actor,
 ) -> DomainResult<()> {
     if !(0..=9_007_199_254_740_991).contains(&quota) {
         return Err(DomainError::validation("Invalid upload quota"));
@@ -695,6 +754,7 @@ pub async fn set_hosting(
     let _guard = repo.lock_writes().await;
     let mut tx = repo.pool().begin().await?;
     require_manageable_target(repo, &mut tx, id, authority).await?;
+    let before = account_snapshot(&mut tx, id).await?;
     sqlx::query(
         "UPDATE users SET image_hosting=$2,file_hosting=$3,upload_quota_bytes=$4 WHERE id=$1",
     )
@@ -704,6 +764,13 @@ pub async fn set_hosting(
     .bind(quota)
     .execute(&mut *tx)
     .await?;
+    let diff = changes(before, account_snapshot(&mut tx, id).await?);
+    if diff != json!({}) {
+        Event::user(Action::Hosting, id)
+            .details(diff)
+            .insert(&mut tx, actor)
+            .await?;
+    }
     tx.commit().await?;
     Ok(())
 }

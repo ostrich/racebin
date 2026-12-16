@@ -43,16 +43,9 @@ pub(crate) async fn admin_create_password_reset(
     .await
     {
         Ok(token) => {
-            let _ = crate::instance::audit::record(
-                &services.storage,
-                &value,
-                "user.password_reset_created",
-                "user",
-                Some(id.to_string()),
-                None,
-                serde_json::json!({}),
-            )
-            .await;
+            Event::user(Action::ResetLink, *id)
+                .record(&services.storage, &audit_actor(&req, &value))
+                .await;
             HttpResponse::Created().json(contract::LinkResponse {
                 url: contract::absolute(&req, &format!("/password-reset/{token}")),
             })
@@ -95,20 +88,14 @@ pub(crate) async fn admin_revoke_user_sessions(
     match accounts::revoke_sessions_managed(&services.storage, *id, management_authority(&value))
         .await
     {
-        Ok(true) => {
-            let _ = crate::instance::audit::record(
-                &services.storage,
-                &value,
-                "user.sessions_revoked",
-                "user",
-                Some(id.to_string()),
-                None,
-                serde_json::json!({}),
-            )
-            .await;
+        Ok(count) => {
+            Event::user(Action::EndSessions, *id)
+                .details(serde_json::json!({"sessions_revoked":count}))
+                .record(&services.storage, &audit_actor(&req, &value))
+                .await;
             HttpResponse::NoContent().finish()
         }
-        Ok(false) => error(StatusCode::NOT_FOUND, "not_found", "User not found"),
+
         Err(error) => domain_error(error),
     }
 }
@@ -149,17 +136,11 @@ pub(crate) async fn admin_revoke_user_keys(
         )
         .await
         {
-            Ok(_) => {
-                let _ = crate::instance::audit::record(
-                    &services.storage,
-                    &value,
-                    "user.api_keys_revoked",
-                    "user",
-                    Some(id.to_string()),
-                    None,
-                    serde_json::json!({}),
-                )
-                .await;
+            Ok(count) => {
+                Event::user(Action::RevokeKeys, *id)
+                    .details(serde_json::json!({"keys_revoked":count}))
+                    .record(&services.storage, &audit_actor(&req, &value))
+                    .await;
                 HttpResponse::NoContent().finish()
             }
             Err(error) => domain_error(error),

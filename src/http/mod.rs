@@ -21,6 +21,10 @@ use std::path::{Path, PathBuf};
 use tokio::io::AsyncWriteExt;
 use zip::write::SimpleFileOptions;
 
+use crate::instance::audit::{Action, Actor, Event};
+fn audit_actor(req: &HttpRequest, p: &Principal) -> Actor {
+    Actor::authenticated(p, auth::client_address(req))
+}
 mod account;
 mod admin;
 mod api_key_routes;

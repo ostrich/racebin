@@ -5,7 +5,7 @@ use crate::database::Database;
 use crate::domain_error::{DomainError, DomainResult};
 use crate::time::unix_timestamp;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct InstanceSettings {
     pub site_name: String,
     pub home_mode: String,
@@ -20,7 +20,9 @@ pub struct InstanceSettings {
     pub default_language: String,
     pub default_visibility: String,
     pub default_expiration_seconds: Option<i64>,
+    #[serde(skip)]
     pub updated_at: i64,
+    #[serde(skip)]
     pub updated_by_user_id: Option<i64>,
 }
 
@@ -68,13 +70,18 @@ pub async fn initialize(repo: &Database, args: &Args) -> DomainResult<InstanceSe
 }
 
 pub async fn get(repo: &Database) -> DomainResult<InstanceSettings> {
+    let mut conn = repo.pool().acquire().await?;
+    read(&mut conn).await
+}
+
+async fn read(conn: &mut sqlx::AnyConnection) -> DomainResult<InstanceSettings> {
     sqlx::query_as(
         "SELECT image_limit_mib,file_limit_mib,image_megapixels,site_name,home_mode,public_explore_enabled,invitations_enabled,
                 attachments_enabled,qr_codes_enabled,default_format,default_language,
                 default_visibility,default_expiration_seconds,updated_at,updated_by_user_id
          FROM instance_settings WHERE id=1",
     )
-    .fetch_optional(repo.pool())
+    .fetch_optional(conn)
     .await
     .map_err(DomainError::from)?
     .ok_or_else(|| DomainError::internal("Instance settings are not initialized"))
@@ -82,10 +89,14 @@ pub async fn get(repo: &Database) -> DomainResult<InstanceSettings> {
 
 pub async fn replace(
     repo: &Database,
-    actor_id: i64,
+    actor: &super::audit::Actor,
     value: &InstanceSettings,
 ) -> DomainResult<InstanceSettings> {
+    use super::audit::{changes, Action, Event};
     validate(value)?;
+    let _guard = repo.lock_writes().await;
+    let mut tx = repo.pool().begin().await?;
+    let before = read(&mut tx).await?;
     let now = unix_timestamp();
     sqlx::query(
         "UPDATE instance_settings SET
@@ -106,11 +117,21 @@ pub async fn replace(
     .bind(&value.default_visibility)
     .bind(value.default_expiration_seconds)
     .bind(now)
-    .bind(actor_id).bind(value.image_limit_mib).bind(value.file_limit_mib).bind(value.image_megapixels)
-    .execute(repo.pool())
+    .bind(actor.id).bind(value.image_limit_mib).bind(value.file_limit_mib).bind(value.image_megapixels)
+    .execute(&mut *tx)
     .await
     .map_err(DomainError::from)?;
-    get(repo).await
+    let updated = read(&mut tx).await?;
+    let diff = changes(serde_json::json!(before), serde_json::json!(updated));
+    if diff != serde_json::json!({}) {
+        Event::new(Action::Settings)
+            .target(1, Some("Site settings".into()))
+            .details(diff)
+            .insert(&mut tx, actor)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(updated)
 }
 
 fn validate(value: &InstanceSettings) -> DomainResult<()> {

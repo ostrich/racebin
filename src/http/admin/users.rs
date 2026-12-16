@@ -336,22 +336,11 @@ pub(crate) async fn admin_update_user(
         body.enabled,
         None,
         management_authority(&value),
+        &audit_actor(&req, &value),
     )
     .await;
     match result {
-        Ok(()) => {
-            let _ = crate::instance::audit::record(
-                &services.storage,
-                &value,
-                "user.access_changed",
-                "user",
-                Some(id.to_string()),
-                None,
-                serde_json::json!({"enabled":body.enabled}),
-            )
-            .await;
-            HttpResponse::NoContent().finish()
-        }
+        Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => domain_error(e),
     }
 }
@@ -399,22 +388,11 @@ pub(crate) async fn admin_update_user_role(
         None,
         Some(admin),
         management_authority(&value),
+        &audit_actor(&req, &value),
     )
     .await
     {
-        Ok(()) => {
-            let _ = crate::instance::audit::record(
-                &services.storage,
-                &value,
-                "user.role_changed",
-                "user",
-                Some(id.to_string()),
-                None,
-                serde_json::json!({"role": if admin {"admin"} else {"user"}}),
-            )
-            .await;
-            HttpResponse::NoContent().finish()
-        }
+        Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => domain_error(e),
     }
 }
@@ -444,22 +422,10 @@ pub(crate) async fn admin_transfer_ownership(
     {
         return r;
     }
-    match accounts::transfer_ownership(&services.storage, value.user_id().unwrap(), body.user_id)
+    match accounts::transfer_ownership(&services.storage, &audit_actor(&req, &value), body.user_id)
         .await
     {
-        Ok(()) => {
-            let _ = crate::instance::audit::record(
-                &services.storage,
-                &value,
-                "ownership.transferred",
-                "user",
-                Some(body.user_id.to_string()),
-                None,
-                serde_json::json!({}),
-            )
-            .await;
-            HttpResponse::NoContent().finish()
-        }
+        Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => domain_error(e),
     }
 }
@@ -513,21 +479,13 @@ pub(crate) async fn admin_set_hosting(
         body.file_hosting,
         body.upload_quota_bytes,
         management_authority(&actor),
+        &audit_actor(&req, &actor),
     )
     .await
     {
         return domain_error(e);
     }
-    let _ = crate::instance::audit::record(
-        &services.storage,
-        &actor,
-        "user.hosting_changed",
-        "user",
-        Some(id.to_string()),
-        None,
-        &body.0,
-    )
-    .await;
+
     HttpResponse::NoContent().finish()
 }
 
@@ -559,25 +517,13 @@ pub(crate) async fn admin_bulk_users(
     }
     if let Err(e) = accounts::bulk_accounts(
         &services.storage,
-        actor.user_id().unwrap_or_default(),
+        &audit_actor(&req, &actor),
         &body.user_ids,
         body.action,
     )
     .await
     {
         return domain_error(e);
-    }
-    for id in &body.user_ids {
-        let _ = crate::instance::audit::record(
-            &services.storage,
-            &actor,
-            "user.bulk_action",
-            "user",
-            Some(id.to_string()),
-            None,
-            serde_json::json!({"action":body.action}),
-        )
-        .await;
     }
     HttpResponse::NoContent().finish()
 }

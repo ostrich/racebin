@@ -118,15 +118,9 @@ pub(crate) async fn admin_revoke_session(
     {
         return domain_error(e);
     }
-    let _ = crate::instance::audit::record(
-        &services.storage,
-        &actor,
-        "user.session_revoked",
-        "user",
-        Some(id.to_string()),
-        None,
-        serde_json::json!({"session_id":session}),
-    )
-    .await;
+    Event::user(Action::EndSession, id)
+        .details(serde_json::json!({"session_id":session}))
+        .record(&services.storage, &audit_actor(&req, &actor))
+        .await;
     HttpResponse::NoContent().finish()
 }

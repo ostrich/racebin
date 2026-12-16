@@ -167,19 +167,13 @@ pub(crate) async fn admin_create_invitation(
             "Invitation comments must be 200 characters or fewer",
         );
     }
-    match accounts::create_invitation(&services.storage, user_id, comment).await {
-        Ok(token) => {
+    match accounts::issue_invitation(&services.storage, user_id, comment).await {
+        Ok((id, token)) => {
             let url = contract::absolute(&req, &format!("/invitations/{token}"));
-            let _ = crate::instance::audit::record(
-                &services.storage,
-                &value,
-                "invitation.created",
-                "invitation",
-                None,
-                None,
-                serde_json::json!({"comment": comment}),
-            )
-            .await;
+            Event::new(Action::Invite)
+                .target(id, comment.map(str::to_owned))
+                .record(&services.storage, &audit_actor(&req, &value))
+                .await;
             HttpResponse::Created().json(contract::InvitationCreatedResponse { token, url })
         }
         Err(e) => domain_error(e),
@@ -235,16 +229,10 @@ pub(crate) async fn admin_update_invitation(
     }
     match accounts::update_invitation_comment(&services.storage, *id, comment.as_deref()).await {
         Ok(true) => {
-            let _ = crate::instance::audit::record(
-                &services.storage,
-                &value,
-                "invitation.comment_updated",
-                "invitation",
-                Some(id.to_string()),
-                comment,
-                serde_json::json!({}),
-            )
-            .await;
+            Event::new(Action::EditInvite)
+                .target(*id, comment)
+                .record(&services.storage, &audit_actor(&req, &value))
+                .await;
             HttpResponse::NoContent().finish()
         }
         Ok(false) => error(StatusCode::NOT_FOUND, "not_found", "Invitation not found"),
@@ -282,16 +270,10 @@ pub(crate) async fn admin_revoke_invitation(
     }
     match accounts::revoke_invitation(&services.storage, *id).await {
         Ok(true) => {
-            let _ = crate::instance::audit::record(
-                &services.storage,
-                &value,
-                "invitation.revoked",
-                "invitation",
-                Some(id.to_string()),
-                None,
-                serde_json::json!({}),
-            )
-            .await;
+            Event::new(Action::RevokeInvite)
+                .target(*id, None)
+                .record(&services.storage, &audit_actor(&req, &value))
+                .await;
             HttpResponse::NoContent().finish()
         }
         Ok(false) => error(StatusCode::NOT_FOUND, "not_found", "Invitation not found"),

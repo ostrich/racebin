@@ -178,16 +178,13 @@ pub(crate) async fn admin_update_key(
     .await
     {
         Ok(true) => {
-            let _ = crate::instance::audit::record(
-                &services.storage,
-                &value,
-                "api_key.access_changed",
-                "api_key",
-                Some(id.to_string()),
-                None,
-                serde_json::json!({"enabled":body.enabled}),
-            )
-            .await;
+            Event::key(Action::KeyAccess, &target)
+                .details(crate::instance::audit::changes(
+                    serde_json::json!({"enabled":target.enabled}),
+                    serde_json::json!({"enabled":body.enabled}),
+                ))
+                .record(&services.storage, &audit_actor(&req, &value))
+                .await;
             HttpResponse::NoContent().finish()
         }
         Ok(false) => error(StatusCode::NOT_FOUND, "not_found", "API key not found"),
@@ -223,21 +220,15 @@ pub(crate) async fn admin_delete_key(
     if let Err(r) = require_admin(&value, "api_key:manage") {
         return r;
     }
-    if let Err(response) = require_manageable_key(&services, &value, *id).await {
-        return response;
-    }
+    let target = match require_manageable_key(&services, &value, *id).await {
+        Ok(k) => k,
+        Err(r) => return r,
+    };
     match api_keys::delete_managed(&services.storage, *id, management_authority(&value)).await {
         Ok(true) => {
-            let _ = crate::instance::audit::record(
-                &services.storage,
-                &value,
-                "api_key.deleted",
-                "api_key",
-                Some(id.to_string()),
-                None,
-                serde_json::json!({}),
-            )
-            .await;
+            Event::key(Action::DeleteKey, &target)
+                .record(&services.storage, &audit_actor(&req, &value))
+                .await;
             HttpResponse::NoContent().finish()
         }
         Ok(false) => error(StatusCode::NOT_FOUND, "not_found", "API key not found"),

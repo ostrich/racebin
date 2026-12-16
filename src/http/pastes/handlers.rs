@@ -561,16 +561,11 @@ pub(crate) async fn delete_paste(
     {
         Ok(true) => {
             if !principal.owns_paste(current.owner_id) {
-                let _ = crate::instance::audit::record(
-                    &services.storage,
-                    &principal,
-                    "paste.deleted",
-                    "paste",
-                    Some(current.id),
-                    None,
-                    serde_json::json!({"owner_id":current.owner_id}),
-                )
-                .await;
+                Event::new(Action::DeletePaste)
+                    .target(current.id, Some(current.title))
+                    .affected(current.owner_id)
+                    .record(&services.storage, &audit_actor(&req, &principal))
+                    .await;
             }
             HttpResponse::NoContent().finish()
         }
