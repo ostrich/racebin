@@ -1302,9 +1302,17 @@ pub(super) async fn backend_contract(repo: Database) {
     .bind(1_i64).bind("administrator").bind("test.paginated").bind("user")
     .bind("paste-owner").bind("{}").bind(racebin::time::unix_timestamp())
     .execute(repo.pool()).await.unwrap();
-    let audit_page = racebin::instance::audit::list_page(&repo, Some("paginated"), 1, 1)
-        .await
-        .unwrap();
+    let audit_page = racebin::instance::audit::list_page(
+        &repo,
+        racebin::instance::audit::Filters {
+            search: "paginated",
+            ..Default::default()
+        },
+        1,
+        1,
+    )
+    .await
+    .unwrap();
     assert_eq!(audit_page.total_items, 1);
     assert_eq!(audit_page.items[0].action, "test.paginated");
 

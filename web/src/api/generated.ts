@@ -863,6 +863,9 @@ export interface components {
             items: components["schemas"]["AttachmentUploadItem"][];
         };
         AuditEventPage: {
+            actions: {
+                [key: string]: string;
+            };
             items: components["schemas"]["AuditEventResource"][];
             pagination: components["schemas"]["Pagination"];
         };
@@ -870,12 +873,20 @@ export interface components {
             action: string;
             /** Format: int64 */
             actor_api_key_id?: number | null;
+            actor_key_name?: string | null;
+            /** Format: int64 */
+            actor_user_id?: number | null;
             actor_username: string;
+            /** Format: int64 */
+            affected_user_id?: number | null;
+            client_ip?: string | null;
             /** Format: date-time */
             created_at: string;
             details: unknown;
+            group_id?: string | null;
             /** Format: int64 */
             id: number;
+            method?: string | null;
             target_id?: string | null;
             target_label?: string | null;
             target_type: string;
@@ -2051,6 +2062,24 @@ export interface operations {
             query?: {
                 /** @description Search actor, action, target type, target label, and target ID. */
                 search?: string;
+                /** @description Exact actor username. */
+                actor?: string;
+                /** @description Exact affected username. */
+                affected?: string;
+                /** @description Username on either side of the event. */
+                involving?: string;
+                /** @description Stable identifier from the actions catalog. */
+                action?: string;
+                /** @description authentication, user, api_key, invitation, content or instance. */
+                category?: string;
+                /** @description session or api_key. */
+                method?: string;
+                /** @description success or failure. */
+                outcome?: string;
+                /** @description Inclusive lower bound (RFC 3339). */
+                created_after?: string;
+                /** @description Exclusive upper bound (RFC 3339). */
+                created_before?: string;
                 /** @description One-based result page. */
                 page?: number;
                 /** @description Results per page, from 1 through 100. */

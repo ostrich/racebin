@@ -445,6 +445,15 @@
       },
       "AuditEventPage": {
         "properties": {
+          "actions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/AuditEventResource"
@@ -456,6 +465,7 @@
           }
         },
         "required": [
+          "actions",
           "items",
           "pagination"
         ],
@@ -473,17 +483,55 @@
               "null"
             ]
           },
+          "actor_key_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actor_user_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "actor_username": {
             "type": "string"
+          },
+          "affected_user_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "client_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "created_at": {
             "format": "date-time",
             "type": "string"
           },
           "details": {},
+          "group_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "format": "int64",
             "type": "integer"
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "target_id": {
             "type": [
@@ -3613,6 +3661,89 @@
             "name": "search",
             "required": false,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact actor username.",
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact affected username.",
+            "in": "query",
+            "name": "affected",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Username on either side of the event.",
+            "in": "query",
+            "name": "involving",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable identifier from the actions catalog.",
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "authentication, user, api_key, invitation, content or instance.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "session or api_key.",
+            "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "success or failure.",
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive lower bound (RFC 3339).",
+            "in": "query",
+            "name": "created_after",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exclusive upper bound (RFC 3339).",
+            "in": "query",
+            "name": "created_before",
+            "required": false,
+            "schema": {
+              "format": "date-time",
               "type": "string"
             }
           },

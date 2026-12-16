@@ -113,6 +113,12 @@ pub(crate) async fn admin_replace_settings(
 #[derive(Serialize, utoipa::ToSchema)]
 pub(crate) struct AuditEventResource {
     id: i64,
+    actor_user_id: Option<i64>,
+    affected_user_id: Option<i64>,
+    actor_key_name: Option<String>,
+    client_ip: Option<String>,
+    group_id: Option<String>,
+    method: Option<String>,
     actor_username: String,
     actor_api_key_id: Option<i64>,
     action: String,
@@ -126,6 +132,7 @@ pub(crate) struct AuditEventResource {
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub(crate) struct AuditEventPage {
+    actions: std::collections::BTreeMap<String, String>,
     items: Vec<AuditEventResource>,
     pagination: contract::Pagination,
 }
@@ -149,20 +156,27 @@ pub(crate) async fn admin_audit_events(
         Ok(value) => value,
         Err(message) => return error(StatusCode::BAD_REQUEST, "invalid_query", message),
     };
-    match crate::instance::audit::list_page(
-        &services.storage,
-        query.search.as_deref(),
-        page,
-        page_size,
-    )
-    .await
-    {
+    let filters = match query.filters() {
+        Ok(v) => v,
+        Err(msg) => return error(StatusCode::BAD_REQUEST, "invalid_query", msg),
+    };
+    match crate::instance::audit::list_page(&services.storage, filters, page, page_size).await {
         Ok(result) => HttpResponse::Ok().json(AuditEventPage {
+            actions: Action::LABELS
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
             items: result
                 .items
                 .into_iter()
                 .map(|v| AuditEventResource {
                     id: v.id,
+                    actor_user_id: v.actor_user_id,
+                    affected_user_id: v.affected_user_id,
+                    actor_key_name: v.actor_key_name,
+                    client_ip: v.client_ip,
+                    group_id: v.group_id,
+                    method: v.method,
                     actor_username: v.actor_username,
                     actor_api_key_id: v.actor_api_key_id,
                     action: v.action,
@@ -189,10 +203,67 @@ pub(crate) async fn admin_audit_events(
 pub(crate) struct AuditEventQuery {
     /// Search actor, action, target type, target label, and target ID.
     search: Option<String>,
+    /// Exact actor username.
+    actor: Option<String>,
+    /// Exact affected username.
+    affected: Option<String>,
+    /// Username on either side of the event.
+    involving: Option<String>,
+    /// Stable identifier from the actions catalog.
+    action: Option<String>,
+    /// authentication, user, api_key, invitation, content or instance.
+    category: Option<String>,
+    /// session or api_key.
+    method: Option<String>,
+    /// success or failure.
+    outcome: Option<String>,
+    /// Inclusive lower bound (RFC 3339).
+    #[param(format=DateTime)]
+    created_after: Option<String>,
+    /// Exclusive upper bound (RFC 3339).
+    #[param(format=DateTime)]
+    created_before: Option<String>,
     /// One-based result page.
     #[param(minimum = 1, default = 1)]
     page: Option<u32>,
     /// Results per page, from 1 through 100.
     #[param(minimum = 1, maximum = 100, default = 25)]
     page_size: Option<u32>,
+}
+impl AuditEventQuery {
+    fn filters(&self) -> Result<crate::instance::audit::Filters<'_>, String> {
+        let filters = crate::instance::audit::Filters {
+            search: self.search.as_deref().unwrap_or_default(),
+            actor: self.actor.as_deref().unwrap_or_default().trim(),
+            affected: self.affected.as_deref().unwrap_or_default().trim(),
+            involving: self.involving.as_deref().unwrap_or_default().trim(),
+            action: self.action.as_deref().unwrap_or_default().trim(),
+            category: self.category.as_deref().unwrap_or_default().trim(),
+            method: self.method.as_deref().unwrap_or_default().trim(),
+            outcome: self.outcome.as_deref().unwrap_or_default().trim(),
+            after: self
+                .created_after
+                .as_deref()
+                .map(contract::parse_timestamp)
+                .transpose()?,
+            before: self
+                .created_before
+                .as_deref()
+                .map(contract::parse_timestamp)
+                .transpose()?,
+        };
+        if !matches!(
+            filters.category,
+            "" | "authentication" | "user" | "api_key" | "content" | "invitation" | "instance"
+        ) || !matches!(filters.method, "" | "session" | "api_key")
+            || !matches!(filters.outcome, "" | "success" | "failure")
+            || filters
+                .after
+                .zip(filters.before)
+                .is_some_and(|(a, b)| a >= b)
+        {
+            return Err("Invalid audit filter or date range".into());
+        }
+        Ok(filters)
+    }
 }

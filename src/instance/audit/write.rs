@@ -2,63 +2,45 @@ use super::*;
 use serde_json::{json, Value};
 use sqlx::AnyConnection;
 
-#[derive(Debug, Clone, Copy)]
-pub enum Action {
-    Settings,
-    DeletePaste,
-    DeleteUpload,
-    Bulk,
-    Hosting,
-    Role,
-    Access,
-    EndSession,
-    EndSessions,
-    RevokeKeys,
-    ResetLink,
-    Invite,
-    RevokeInvite,
-    EditInvite,
-    Transfer,
-    KeyAccess,
-    DeleteKey,
-    CreateKey,
-    Redeem,
-    Password,
-    Reset,
-    Login,
-    Logout,
-    FailedLogin,
-}
-
-impl Action {
-    fn identifiers(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Settings => ("instance.settings_changed", "instance"),
-            Self::DeletePaste => ("paste.deleted", "paste"),
-            Self::DeleteUpload => ("upload.deleted", "upload"),
-            Self::Bulk => ("user.bulk_action", "user"),
-            Self::Hosting => ("user.hosting_changed", "user"),
-            Self::Role => ("user.role_changed", "user"),
-            Self::Access => ("user.access_changed", "user"),
-            Self::EndSession => ("user.session_revoked", "user"),
-            Self::EndSessions => ("user.sessions_revoked", "user"),
-            Self::RevokeKeys => ("user.api_keys_revoked", "user"),
-            Self::ResetLink => ("user.password_reset_created", "user"),
-            Self::Invite => ("invitation.created", "invitation"),
-            Self::RevokeInvite => ("invitation.revoked", "invitation"),
-            Self::EditInvite => ("invitation.comment_updated", "invitation"),
-            Self::Transfer => ("ownership.transferred", "user"),
-            Self::KeyAccess => ("api_key.access_changed", "api_key"),
-            Self::DeleteKey => ("api_key.deleted", "api_key"),
-            Self::CreateKey => ("api_key.created", "api_key"),
-            Self::Redeem => ("invitation.redeemed", "invitation"),
-            Self::Password => ("user.password_changed", "user"),
-            Self::Reset => ("user.password_reset_completed", "user"),
-            Self::Login => ("auth.login", "user"),
-            Self::Logout => ("auth.logout", "user"),
-            Self::FailedLogin => ("auth.login_failed", "user"),
+// Keep persisted identifiers, target kinds and searchable UI verbs in one catalog.
+macro_rules! actions {
+    ($($variant:ident => ($code:literal,$target:literal,$label:literal)),+ $(,)?) => {
+        #[derive(Debug,Clone,Copy)]
+        pub enum Action { $($variant),+ }
+        impl Action {
+            fn identifiers(self)->(&'static str,&'static str){
+                match self { $(Self::$variant=>($code,$target)),+ }
+            }
+            pub const LABELS:&'static [(&'static str,&'static str)]=&[$(($code,$label)),+];
         }
     }
+}
+
+actions! {
+    Settings => ("instance.settings_changed", "instance", "Changed site settings"),
+    DeletePaste => ("paste.deleted", "paste", "Deleted paste"),
+    DeleteUpload => ("upload.deleted", "upload", "Deleted upload"),
+    Bulk => ("user.bulk_action", "user", "Applied bulk action to"),
+    Hosting => ("user.hosting_changed", "user", "Changed hosting permissions for"),
+    Role => ("user.role_changed", "user", "Changed role for"),
+    Access => ("user.access_changed", "user", "Changed account access for"),
+    EndSession => ("user.session_revoked", "user", "Ended a session for"),
+    EndSessions => ("user.sessions_revoked", "user", "Signed out all sessions for"),
+    RevokeKeys => ("user.api_keys_revoked", "user", "Revoked all API keys for"),
+    ResetLink => ("user.password_reset_created", "user", "Created a password reset link for"),
+    Invite => ("invitation.created", "invitation", "Created invitation"),
+    RevokeInvite => ("invitation.revoked", "invitation", "Revoked invitation"),
+    EditInvite => ("invitation.comment_updated", "invitation", "Edited invitation note"),
+    Transfer => ("ownership.transferred", "user", "Transferred ownership to"),
+    KeyAccess => ("api_key.access_changed", "api_key", "Changed access for API key"),
+    DeleteKey => ("api_key.deleted", "api_key", "Deleted API key"),
+    CreateKey => ("api_key.created", "api_key", "Created API key"),
+    Redeem => ("invitation.redeemed", "invitation", "Redeemed invitation"),
+    Password => ("user.password_changed", "user", "Changed password"),
+    Reset => ("user.password_reset_completed", "user", "Completed password reset"),
+    Login => ("auth.login", "user", "Signed in"),
+    Logout => ("auth.logout", "user", "Signed out"),
+    FailedLogin => ("auth.login_failed", "user", "Failed sign-in"),
 }
 
 #[derive(Debug, Clone)]
