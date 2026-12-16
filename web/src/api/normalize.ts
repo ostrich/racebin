@@ -155,8 +155,10 @@ export const invitationPageFromWire = (value: Schema["InvitationPage"]): Page<In
   pageFromWire(value, invitationFromWire);
 
 export type AuditEvent = Omit<Schema["AuditEventResource"], "created_at"> & { created_at: number };
-export const auditEventPageFromWire = (value: Schema["AuditEventPage"]): Page<AuditEvent> =>
-  pageFromWire(value, (event) => ({
+export const auditEventPageFromWire = (value: Schema["AuditEventPage"]) => ({
+  actions: value.actions,
+  ...pageFromWire(value, (event) => ({
     ...event,
     created_at: unixTimestamp(event.created_at) ?? 0
-  }));
+  }))
+});

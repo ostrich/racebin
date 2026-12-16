@@ -3,7 +3,12 @@
   import Icon from "./Icon.svelte";
   import Link from "./Link.svelte";
   import OwnerPicker from "./OwnerPicker.svelte";
-  type Filter = { key: string; label: string; type?: "date" | "number"; options?: string[][] };
+  type Filter = {
+    key: string;
+    label: string;
+    type?: "date" | "number" | "text";
+    options?: string[][];
+  };
   let {
     query,
     placeholder,

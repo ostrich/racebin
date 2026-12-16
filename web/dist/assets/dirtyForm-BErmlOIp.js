@@ -1,0 +1,1 @@
+import{t as e}from"./index-client-6mwVjihg.js";import{m as t}from"./index-CnLcz3Gs.js";function n(n){let r=t(n);return e(r.unregister),r}export{n as t};

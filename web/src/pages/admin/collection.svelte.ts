@@ -5,12 +5,12 @@ import type { Page } from "../../types";
 
 // Keep the current result on screen during navigation, including a refresh
 // after a mutation. A filter or deletion may have removed the last page.
-export function adminCollection<T>(
+export function adminCollection<P extends Page<unknown>>(
   query: () => URLSearchParams,
-  request: (params: URLSearchParams) => Promise<Page<T>>
+  request: (params: URLSearchParams) => Promise<P>
 ) {
   const loader = createPageLoader();
-  let page = $state.raw<Page<T> | null>(null),
+  let page = $state.raw<P | null>(null),
     error = $state(""),
     loading = $state(true),
     revision = $state(0);

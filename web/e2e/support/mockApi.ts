@@ -476,7 +476,41 @@ export async function mockApi(
       });
     if (url.pathname === "/api/v1/admin/audit-events")
       return json(route, {
+        actions: {
+          "instance.settings_changed": "Changed site settings",
+          "user.hosting_changed": "Changed hosting permissions for",
+          "auth.login_failed": "Failed sign-in"
+        },
         items: [
+          {
+            id: 3,
+            actor_user_id: 1,
+            actor_username: "test-admin",
+            affected_user_id: 2,
+            target_type: "user",
+            target_id: "2",
+            target_label: "example-user",
+            action: "user.hosting_changed",
+            method: "session",
+            client_ip: "192.0.2.1",
+            details: {
+              image_hosting: { before: false, after: true },
+              upload_quota_bytes: { before: 1073741824, after: 5368709120 }
+            },
+            created_at: createdAt
+          },
+          {
+            id: 2,
+            actor_username: "Anonymous",
+            affected_user_id: 2,
+            target_type: "user",
+            target_id: "2",
+            target_label: "example-user",
+            action: "auth.login_failed",
+            method: "session",
+            details: {},
+            created_at: createdAt
+          },
           {
             id: 1,
             actor_username: "test-admin",
@@ -489,7 +523,7 @@ export async function mockApi(
             created_at: createdAt
           }
         ],
-        pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 }
+        pagination: { page: 1, page_size: 25, total_items: 3, total_pages: 1 }
       });
     if (url.pathname === "/api/v1/pastes") {
       if (route.request().method() === "POST") return json(route, paste, 201);

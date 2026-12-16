@@ -115,7 +115,7 @@ for (const theme of ["light", "dark"] as const) {
     ["pastes", "Example paste 1"],
     ["api-keys", "Automation"],
     ["settings", "Hosted uploads"],
-    ["audit", "Changed site settings"],
+    ["audit", "changed site settings"],
     ["invitations", "For a new teammate"]
   ] as const) {
     test("admin layout " + theme + " " + segment, { tag: "@visual" }, async ({ page }) => {

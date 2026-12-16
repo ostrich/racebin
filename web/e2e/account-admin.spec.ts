@@ -248,3 +248,29 @@ test("owner picker filters keys by exact numeric owner and keeps the scope", asy
   await page.getByRole("link", { name: /Owner: / }).click();
   await expect(page).toHaveURL(/api-keys\?scope=paste%3Aread$/);
 });
+
+test("owner follows a user's history, inspects changes and filters events", async ({ page }) => {
+  await mockApi(page, true);
+  await page.goto("/admin/users/2");
+  await page.getByRole("link", { name: "View audit history" }).click();
+  await expect(page).toHaveURL(/audit\?involving=example-user/);
+  const event = page.getByRole("article").filter({ hasText: "changed hosting permissions" });
+  await expect(event.getByRole("link", { name: "example-user" })).toHaveAttribute(
+    "href",
+    "/admin/users/2"
+  );
+  await expect(event.getByRole("link", { name: "test-admin" })).toHaveAttribute(
+    "href",
+    "/admin/users/1"
+  );
+  await expect(event).toContainText("Storage quota: 1 GiB → 5 GiB");
+  await event.getByText("Details").click();
+  await expect(event).toContainText("192.0.2.1");
+  await page.getByRole("button", { name: /Filters/ }).click();
+  await page.getByLabel("Outcome").selectOption("failure");
+  const request = page.waitForRequest(
+    (r) => r.url().includes("audit-events") && r.url().includes("outcome=failure")
+  );
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  expect(new URL((await request).url()).searchParams.get("involving")).toBe("example-user");
+});

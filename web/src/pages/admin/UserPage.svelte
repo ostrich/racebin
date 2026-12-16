@@ -210,6 +210,9 @@
                 ? formatDate(user.last_login_at)
                 : "never"}</small
             >
+            {#if owner}<Link href={"/admin/audit?involving=" + encodeURIComponent(user.username)}
+                >View audit history</Link
+              >{/if}
           </div>
           {#if owner && user.role !== "owner"}<div class="actions">
               <label class="field"
