@@ -45,9 +45,10 @@ interfaces and can be edited later.
 
 Racebin retains an active invitation's token so its full URL can be copied
 again. The recoverable token is cleared when the invitation is redeemed or
-revoked. Invitations created before recoverable invitation URLs were supported
-must be replaced if their original URL was lost. Expired invitation records are
-retained for 30 days and then removed by cleanup.
+revoked. Expired links stop working immediately, and the next cleanup pass
+clears their recoverable tokens. Racebin retains invitation history indefinitely.
+Invitations created before recoverable invitation URLs were supported must be
+replaced if their original URL was lost.
 
 ## Passwords and recovery
 

@@ -279,7 +279,7 @@ Passwords are hashed with Argon2id. Session, invitation, and API-key secrets
 are random values, and their hashes are used for authentication. Session and
 API-key plaintext secrets are never retained. Active invitations additionally
 retain their token so an administrator can copy the URL again; the token is
-cleared when the invitation is redeemed or revoked.
+cleared on redemption or revocation, or during the first cleanup after expiry.
 
 Authorization is enforced by both the HTTP and domain layers:
 
@@ -701,7 +701,7 @@ Racebin performs a cleanup pass at startup and then hourly. It:
 - deletes expired idempotency records, read receipts, and follow-up read grants;
 - deletes expired sessions and password-reset tokens;
 - deletes stale authentication-attempt records;
-- removes old expired invitations;
+- clears expired invitation tokens while retaining invitation history indefinitely;
 - removes stale upload-staging and unreferenced promoted files after a grace
   period; and
 - removes attachment directories belonging to deleted or unknown pastes after

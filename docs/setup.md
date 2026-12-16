@@ -320,8 +320,9 @@ tokens are not written to the access log.
 Racebin performs expiration and orphan cleanup at startup and hourly in process,
 so no separate cleanup service is required. It removes expired sessions and
 password-reset tokens, stale authentication/idempotency/read records, expired
-or consumed pastes after their grant window, old expired invitations, stale
-upload staging files, and orphaned attachment directories. The supported
+or consumed pastes after their grant window, stale upload staging files, and
+orphaned attachment directories. It clears expired invitation tokens but
+retains invitation history. The supported
 deployment is one Racebin process; multiple replicas would require shared
 attachment storage and additional concurrency review.
 

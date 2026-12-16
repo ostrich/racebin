@@ -202,7 +202,7 @@ impl Database {
             .execute(&mut *tx)
             .await
             .map_err(|e| e.to_string())?;
-        sqlx::query("DELETE FROM invitations WHERE expires_at<=$1-2592000")
+        sqlx::query("UPDATE invitations SET token=NULL WHERE token IS NOT NULL AND expires_at<=$1")
             .bind(now)
             .execute(&mut *tx)
             .await

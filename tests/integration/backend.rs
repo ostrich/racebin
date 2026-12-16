@@ -380,6 +380,51 @@ pub(super) async fn backend_contract(repo: Database) {
         1
     );
 
+    accounts::create_invitation(&repo, 1, Some("Revoked invitation"))
+        .await
+        .unwrap();
+    let revoked = accounts::list_invitations(&repo, false, None, None, 1, 25)
+        .await
+        .unwrap()
+        .items
+        .remove(0);
+    assert!(accounts::revoke_invitation(&repo, revoked.id)
+        .await
+        .unwrap());
+    accounts::create_invitation(&repo, 1, Some("Expired invitation"))
+        .await
+        .unwrap();
+    // Age all three records past the former 30-day retention cutoff.
+    sqlx::query("UPDATE invitations SET expires_at=$1")
+        .bind(racebin::time::unix_timestamp() - 3_000_000)
+        .execute(repo.pool())
+        .await
+        .unwrap();
+    let active = accounts::create_invitation(&repo, 1, Some("Active invitation"))
+        .await
+        .unwrap();
+    repo.purge_expired(racebin::time::unix_timestamp())
+        .await
+        .unwrap();
+    for status in ["redeemed", "revoked", "expired"] {
+        let history = accounts::list_invitations(&repo, true, None, Some(status), 1, 25)
+            .await
+            .unwrap();
+        assert_eq!(history.total_items, 1, "{status}");
+        assert!(history.items[0].token.is_none());
+        if status == "redeemed" {
+            assert_eq!(
+                history.items[0].redeemed_by_username.as_deref(),
+                Some("invited-user")
+            );
+        }
+    }
+    let usable = accounts::list_invitations(&repo, false, None, None, 1, 25)
+        .await
+        .unwrap();
+    assert_eq!(usable.total_items, 1);
+    assert_eq!(usable.items[0].token.as_deref(), Some(active.as_str()));
+
     let scopes = vec!["paste:read".to_string(), "paste:list".to_string()];
     let invalid_key = api_keys::create(&repo, Some(2), "", &scopes)
         .await
@@ -1023,14 +1068,6 @@ pub(super) async fn backend_contract(repo: Database) {
     .await
     .unwrap();
     sqlx::query(
-        "INSERT INTO invitations(token_hash,created_by_user_id,created_at,expires_at,redeemed,revoked)
-         VALUES('expired-invitation',1,1,$1,0,0)",
-    )
-    .bind(racebin::time::unix_timestamp() - 3_000_000)
-    .execute(repo.pool())
-    .await
-    .unwrap();
-    sqlx::query(
         "INSERT INTO password_reset_tokens(user_id,token_hash,created_by_user_id,created_at,expires_at)
          VALUES(2,'expired-reset',1,1,1)",
     )
@@ -1084,7 +1121,6 @@ pub(super) async fn backend_contract(repo: Database) {
     assert_eq!(abandoned_count, 0);
     let expired_records: i64 = sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM sessions WHERE token_hash='expired-session') +
-                (SELECT count(*) FROM invitations WHERE token_hash='expired-invitation') +
                 (SELECT count(*) FROM password_reset_tokens WHERE token_hash='expired-reset')",
     )
     .fetch_one(repo.pool())
