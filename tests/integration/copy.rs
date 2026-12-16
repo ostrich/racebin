@@ -80,12 +80,17 @@ pub(super) async fn database_copy_contract(postgres_url: &str, data_dir: &Path) 
     std::fs::create_dir_all(&originals).unwrap();
     std::fs::write(originals.join("abcdeabcdeabcdeabcdeabcdeabcdeab"), b"test").unwrap();
     sqlx::query("INSERT INTO uploads(id,owner_id,kind,filename,title,media_type,size_bytes,storage_key,visibility,created_at,updated_at) VALUES ('example',42,'file','example.txt','','application/octet-stream',4,'abcdeabcdeabcdeabcdeabcdeabcdeab','private',1,1)").execute(source.pool()).await.unwrap();
+    sqlx::query("INSERT INTO audit_events(actor_user_id,actor_username,actor_api_key_id,action,target_type,created_at,actor_key_name,method,client_ip,affected_user_id,group_id)
+    VALUES(42,'copied-user',62,'user.bulk_action','user',1,'copied key','api_key','192.0.2.1',42,'batch')")
+        .execute(source.pool()).await.unwrap();
     drop(source);
 
     copy_database(&source_url, postgres_url, &source_dir)
         .await
         .unwrap();
     let destination = Database::open(postgres_url, &source_dir).await.unwrap();
+    let copied:i64=sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE actor_key_name='copied key' AND affected_user_id=42 AND group_id='batch' AND method='api_key' AND client_ip='192.0.2.1'").fetch_one(destination.pool()).await.unwrap();
+    assert_eq!(copied, 1);
     assert_eq!(
         sqlx::query_scalar::<_, String>("SELECT filename FROM uploads WHERE id='example'")
             .fetch_one(destination.pool())

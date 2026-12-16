@@ -530,7 +530,12 @@ pub async fn copy_database(
             .execute(&mut *tx).await.map_err(|e| e.to_string())?;
     }
     for row in audit_events {
-        sqlx::query("INSERT INTO audit_events(id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at,client_ip,actor_key_name,method,affected_user_id,group_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,INSERT INTO audit_events(id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at,client_ip,actor_key_name,method,affected_user_id,group_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$101,INSERT INTO audit_events(id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at,client_ip,actor_key_name,method,affected_user_id,group_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$102,INSERT INTO audit_events(id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at,client_ip,actor_key_name,method,affected_user_id,group_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$103,INSERT INTO audit_events(id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at,client_ip,actor_key_name,method,affected_user_id,group_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$104,INSERT INTO audit_events(id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at,client_ip,actor_key_name,method,affected_user_id,group_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$105)")
+        sqlx::query(
+            "INSERT INTO audit_events(
+                id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,
+                target_label,details,created_at,client_ip,actor_key_name,method,affected_user_id,group_id
+             ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
+        )
             .bind(row.try_get::<i64, _>("id").map_err(|e| e.to_string())?)
         .bind(row.try_get::<Option<i64>, _>("actor_user_id").map_err(|e| e.to_string())?)
             .bind(row.try_get::<String, _>("actor_username").map_err(|e| e.to_string())?)
