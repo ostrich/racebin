@@ -166,6 +166,12 @@ impl Database {
             .execute(&mut *tx)
             .await
             .map_err(|e| e.to_string())?;
+        // Keep administrative history; only high-volume sign-in/out events expire.
+        sqlx::query("DELETE FROM audit_events WHERE action IN ('auth.login','auth.login_failed','auth.logout') AND created_at<=$1")
+            .bind(now - 90 * 86400)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e|e.to_string())?;
         sqlx::query("DELETE FROM auth_attempts WHERE occurred_at<=$1-900")
             .bind(now)
             .execute(&mut *tx)

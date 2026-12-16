@@ -387,6 +387,16 @@ status, sort, and direction; invitation history and the owner audit log support
 server-side search. The OpenAPI operation for each list defines its exact enum
 values and default order.
 
+The owner-session-only `GET /api/v1/admin/audit-events` includes an `actions`
+map of stable identifiers to descriptions alongside `items` and `pagination`.
+Use `actor`, `affected`, or `involving` for exact case-insensitive usernames
+(the last matches either side), `action` for an identifier, and `category`,
+`method`, or `outcome` to narrow results. The RFC 3339 bounds `created_after`
+and `created_before` are inclusive and exclusive respectively. Search matches
+action labels and IDs, names, targets, client IPs and bulk group IDs. A change
+in `details` can be a pair of `before` and `after` values; older records may
+contain only a value. Clients should tolerate missing historical metadata.
+
 `GET /api/v1/admin/summary` remains available to external dashboards. Its
 storage figure covers pastes and their attachments, not standalone uploads. Clients do not need to download entire user,
 invitation, paste, or audit collections to build a dashboard. Administrative

@@ -47,6 +47,7 @@ pub(super) async fn backend_contract(repo: Database) {
             .unwrap();
     assert_eq!(changed_settings.site_name, "Contract site");
     assert!(!changed_settings.public_explore_enabled);
+    audit_contract(&repo).await;
     sqlx::query("UPDATE users SET is_owner=0 WHERE id=1")
         .execute(repo.pool())
         .await
@@ -1419,4 +1420,56 @@ pub(super) async fn backend_contract(repo: Database) {
         .delete_paste(&owner, &unlisted.id, None)
         .await
         .unwrap());
+}
+
+async fn audit_contract(repo: &Database) {
+    use racebin::instance::audit::{list_page, Action, Actor, Event, Filters};
+    let now = racebin::time::unix_timestamp();
+    let filters = Filters {
+        search: "changed site",
+        category: "instance",
+        actor: "administrator",
+        method: "session",
+        outcome: "success",
+        after: Some(now - 60),
+        before: Some(now + 1),
+        ..Default::default()
+    };
+    let page = list_page(repo, filters, 1, 25).await.unwrap();
+    assert_eq!(page.total_items, 1);
+    let changes: serde_json::Value = serde_json::from_str(&page.items[0].details).unwrap();
+    assert_eq!(changes["site_name"]["after"], "Contract site");
+    assert_eq!(changes["public_explore_enabled"]["before"], true);
+    assert_eq!(changes.as_object().unwrap().len(), 2);
+    let transfers = list_page(
+        repo,
+        Filters {
+            involving: "paste-owner",
+            action: "ownership.transferred",
+            ..Default::default()
+        },
+        1,
+        25,
+    )
+    .await
+    .unwrap();
+    assert_eq!(transfers.total_items, 2);
+    assert_eq!(
+        transfers.items[1].target_label.as_deref(),
+        Some("paste-owner")
+    );
+    let actor = Actor::browser(Some(1), "192.0.2.1".into());
+    Event::user(Action::Login, 1).record(repo, &actor).await;
+    sqlx::query("UPDATE audit_events SET created_at=$1")
+        .bind(now - 90 * 86400)
+        .execute(repo.pool())
+        .await
+        .unwrap();
+    Event::user(Action::Logout, 1).record(repo, &actor).await;
+    repo.purge_expired(now).await.unwrap();
+    let retained = list_page(repo, Filters::default(), 1, 25).await.unwrap();
+    assert_eq!(retained.total_items, 4);
+    assert_eq!(retained.items[0].action, "auth.logout");
+    assert_eq!(retained.items[0].client_ip.as_deref(), Some("192.0.2.1"));
+    assert!(retained.items.iter().all(|e| e.action != "auth.login"));
 }

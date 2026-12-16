@@ -1441,6 +1441,46 @@ mod tests {
         assert_eq!(limited_login.status(), StatusCode::TOO_MANY_REQUESTS);
         assert!(limited_login.headers().contains_key("Retry-After"));
 
+        let audit_request = |query: &str| {
+            test::TestRequest::get()
+                .uri(&format!("/api/v1/admin/audit-events?{query}"))
+                .cookie(cookie.clone())
+                .to_request()
+        };
+        assert_eq!(
+            test::call_service(&app, audit_request("")).await.status(),
+            StatusCode::FORBIDDEN
+        );
+        sqlx::query("UPDATE users SET is_owner=1 WHERE id=1")
+            .execute(repository.pool())
+            .await
+            .unwrap();
+        let history: Value = test::call_and_read_body_json(
+            &app,
+            audit_request("category=authentication&outcome=failure"),
+        )
+        .await;
+        assert_eq!(history["pagination"]["total_items"], 5);
+        assert_eq!(history["items"][0]["action"], "auth.login_failed");
+        assert!(!history.to_string().contains("incorrect password"));
+        assert!(!history.to_string().contains("rate-limited-user"));
+        let deletes: Value = test::call_and_read_body_json(
+            &app,
+            audit_request("action=paste.deleted&method=api_key"),
+        )
+        .await;
+        assert_eq!(deletes["items"][0]["actor_user_id"], 1);
+        assert!(deletes["items"][0]["actor_key_name"].is_string());
+        assert_eq!(
+            test::call_service(&app, audit_request("created_before=yesterday"))
+                .await
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+        sqlx::query("UPDATE users SET is_owner=0 WHERE id=1")
+            .execute(repository.pool())
+            .await
+            .unwrap();
         let logout = test::call_service(
             &app,
             test::TestRequest::delete()

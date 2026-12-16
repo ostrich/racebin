@@ -227,3 +227,38 @@ async fn sqlite_redirect_records_become_plaintext_pastes() {
     drop(repo);
     let _ = std::fs::remove_dir_all(data_dir);
 }
+
+#[actix_web::test]
+async fn audit_migration_fills_missing_labels_without_replacing_snapshots() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = Database::open(&sqlite_url(dir.path()), dir.path())
+        .await
+        .unwrap();
+    for migration in SQLITE_MIGRATIONS_BEFORE_PENDING_PASTES {
+        sqlx::raw_sql(*migration)
+            .execute(repo.pool())
+            .await
+            .unwrap();
+    }
+    sqlx::raw_sql("INSERT INTO users(id,username,password_hash,role,is_owner,created_at)
+                   VALUES(1,'owner','unused','admin',1,1),(2,'reader','unused','user',0,1);
+                   INSERT INTO audit_events(actor_user_id,actor_username,action,target_type,target_id,target_label,created_at)
+                   VALUES(1,'owner','user.hosting_changed','user','2',NULL,1),
+                         (1,'owner','user.access_changed','user','2','previous-name',2);")
+        .execute(repo.pool()).await.unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../migrations/sqlite/0021_audit_context.sql"
+    ))
+    .execute(repo.pool())
+    .await
+    .unwrap();
+    let history = racebin::instance::audit::list_page(&repo, Default::default(), 1, 25)
+        .await
+        .unwrap();
+    assert_eq!(
+        history.items[0].target_label.as_deref(),
+        Some("previous-name")
+    );
+    assert_eq!(history.items[1].target_label.as_deref(), Some("reader"));
+    assert_eq!(history.items[1].affected_user_id, Some(2));
+}

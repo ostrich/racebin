@@ -275,6 +275,14 @@ The API scope applies `Cache-Control: private, no-store` to every response,
 including authentication failures and file responses, independently of each
 handler. Embedded static assets retain their separate cache policy.
 
+The audit writer snapshots usernames and key names rather than depending on
+live joins for display. Account access, roles, hosting, bulk operations,
+ownership transfers, site settings and invitation redemption write their
+events inside the mutation transaction. Other handlers record successful
+operations after the mutation and log write failures without replaying the
+mutation. The audit log is not a tamper-proof ledger. Never pass credentials,
+request bodies, or paste contents to event details.
+
 Passwords are hashed with Argon2id. Session, invitation, and API-key secrets
 are random values, and their hashes are used for authentication. Session and
 API-key plaintext secrets are never retained. Active invitations additionally
@@ -329,7 +337,7 @@ The main relational entities are:
 | `auth_attempts` | Expiring authentication-failure records used for rate limiting |
 | `auth_buckets` | Bounded login-attempt reservations with expiring account/address windows |
 | `instance_settings` | Singleton database-owned site identity, feature switches, and new-paste defaults |
-| `audit_events` | Append-only snapshots of sensitive administrative activity |
+| `audit_events` | Administrative and credential history; 90-day sign-in/out history |
 
 Rich text is stored as canonical GitHub-Flavored Markdown. Comrak validates it
 and derives sanitized HTML and plain text on demand. The visual editor uses Tiptap with a ProseMirror
@@ -700,7 +708,7 @@ Racebin performs a cleanup pass at startup and then hourly. It:
 - deletes consumed paste tombstones after the attachment-grant window;
 - deletes expired idempotency records, read receipts, and follow-up read grants;
 - deletes expired sessions and password-reset tokens;
-- deletes stale authentication-attempt records;
+- deletes stale authentication-attempt records and 90-day-old login/logout audit events;
 - clears expired invitation tokens while retaining invitation history indefinitely;
 - removes stale upload-staging and unreferenced promoted files after a grace
   period; and

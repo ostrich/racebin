@@ -102,10 +102,28 @@ transfer also require password confirmation from the last ten minutes.
 
 All growing administration collections are filtered and paginated by the
 server. Their filters and current page live in the URL, so reload, history, and
-shared administrative links preserve the current view. The overview uses a
-dedicated aggregate summary rather than fetching complete collections merely
-to compute counts. Folder navigation is deliberately bounded instead of
-paginated; the current limit is advertised through the capabilities endpoint.
+shared administrative links preserve the current view. Folder navigation
+is deliberately bounded instead of paginated; the current limit is advertised through the capabilities endpoint.
+
+## Audit history
+
+The site owner can open **Admin → Audit log** or choose **View audit history**
+on an account to see actions by or affecting that user. Entries are grouped by
+local date, newest first. Search by username, action description, object name,
+or IP address. Expand **Details** for identifiers, request context and the
+exact time. A bulk operation links its individual account changes together.
+
+The log covers administrative actions, invitation redemption, personal API
+key management, password changes and resets, and browser sign-ins and sign-outs.
+Ordinary paste reads, edits, downloads and searches are not tracked. A failed
+sign-in identifies the targeted account only if it exists. Requests rejected
+by login throttling do not generate additional events.
+
+Sign-ins, failed sign-ins and sign-outs expire after 90 days. Other entries
+are retained indefinitely, including recorded names, titles, filenames, and
+client IPs where available. Treat backups accordingly. Before enabling a
+trusted proxy, check the forwarding configuration in [Setup](setup.md).
+Older events may lack request context or previous values.
 
 ## Operator CLI
 
