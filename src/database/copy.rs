@@ -94,7 +94,7 @@ pub async fn copy_database(
     .map_err(|e| e.to_string())?;
     let settings = sqlx::query("SELECT site_name,home_mode,public_explore_enabled,invitations_enabled,attachments_enabled,qr_codes_enabled,default_format,default_language,default_visibility,default_expiration_seconds,updated_at,updated_by_user_id,image_limit_mib,file_limit_mib,image_megapixels FROM instance_settings WHERE id=1")
         .fetch_all(&mut *source_tx).await.map_err(|e| e.to_string())?;
-    let audit_events = sqlx::query("SELECT id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at FROM audit_events ORDER BY id")
+    let audit_events = sqlx::query("SELECT id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at,client_ip,actor_key_name,method,affected_user_id,group_id FROM audit_events ORDER BY id")
         .fetch_all(&mut *source_tx).await.map_err(|e| e.to_string())?;
 
     for row in &attachments {
@@ -530,7 +530,7 @@ pub async fn copy_database(
             .execute(&mut *tx).await.map_err(|e| e.to_string())?;
     }
     for row in audit_events {
-        sqlx::query("INSERT INTO audit_events(id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)")
+        sqlx::query("INSERT INTO audit_events(id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at,client_ip,actor_key_name,method,affected_user_id,group_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,INSERT INTO audit_events(id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at,client_ip,actor_key_name,method,affected_user_id,group_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$101,INSERT INTO audit_events(id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at,client_ip,actor_key_name,method,affected_user_id,group_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$102,INSERT INTO audit_events(id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at,client_ip,actor_key_name,method,affected_user_id,group_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$103,INSERT INTO audit_events(id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at,client_ip,actor_key_name,method,affected_user_id,group_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$104,INSERT INTO audit_events(id,actor_user_id,actor_username,actor_api_key_id,action,target_type,target_id,target_label,details,created_at,client_ip,actor_key_name,method,affected_user_id,group_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$105)")
             .bind(row.try_get::<i64, _>("id").map_err(|e| e.to_string())?)
         .bind(row.try_get::<Option<i64>, _>("actor_user_id").map_err(|e| e.to_string())?)
             .bind(row.try_get::<String, _>("actor_username").map_err(|e| e.to_string())?)
@@ -541,6 +541,11 @@ pub async fn copy_database(
         .bind(row.try_get::<Option<String>, _>("target_label").map_err(|e| e.to_string())?)
             .bind(row.try_get::<String, _>("details").map_err(|e| e.to_string())?)
         .bind(row.try_get::<i64, _>("created_at").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<Option<String>, _>("client_ip").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<Option<String>, _>("actor_key_name").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<Option<String>, _>("method").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<Option<i64>, _>("affected_user_id").map_err(|e| e.to_string())?)
+        .bind(row.try_get::<Option<String>, _>("group_id").map_err(|e| e.to_string())?)
             .execute(&mut *tx).await.map_err(|e| e.to_string())?;
     }
     if destination.kind == DatabaseKind::Postgres {

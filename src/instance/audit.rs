@@ -1,5 +1,7 @@
+mod write;
 use serde::Serialize;
 use sqlx::{any::AnyRow, FromRow, Row};
+pub use write::{changes, Action, Actor, Event};
 
 use crate::accounts::api_keys::ApiKey;
 use crate::database::Database;
