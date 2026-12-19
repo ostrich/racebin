@@ -99,6 +99,47 @@ test("owner settings stay behind a browser-session boundary and produce audit hi
   expect(restored.ok()).toBe(true);
 });
 
+test("Help examples form complete commands and their JSON works against Racebin", async ({
+  page
+}) => {
+  const csrf = await login(page.request);
+  const token = await createKey(page.request, csrf, ["paste:read", "paste:write"]);
+  await page.goto("/help");
+  const commands = page.locator("article pre code");
+  await expect(commands.first()).toBeVisible();
+  for (const command of await commands.allTextContents()) {
+    const lines = command.split("\n");
+    expect(lines[0]).toContain("curl ");
+    for (const line of lines.slice(0, -1)) expect(line.endsWith("\\")).toBe(true);
+    expect(lines.at(-1)?.endsWith("\\")).toBe(false);
+  }
+  // Never execute documentation as shell code or send credentials to an example URL.
+  async function body(title: string) {
+    const example = page
+      .locator("article")
+      .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+    const text = await example.locator("code").innerText();
+    const data = text.match(/-d '([^']+)'/);
+    if (!data) throw new Error("Missing JSON in Help: " + title);
+    return JSON.parse(data[1]);
+  }
+  const client = await createRequest.newContext({
+    baseURL: "http://127.0.0.1:4174",
+    extraHTTPHeaders: { Authorization: `Bearer ${token}` }
+  });
+  try {
+    const created = await client.post("/api/v1/pastes", { data: await body("Create a paste") });
+    expect(created.status()).toBe(201);
+    const updated = await client.patch("/api/v1/pastes/" + (await created.json()).id, {
+      headers: { "If-Match": "*" },
+      data: await body("Update a paste")
+    });
+    expect(updated.ok()).toBe(true);
+  } finally {
+    await client.dispose();
+  }
+});
+
 test("idempotent creation and conditional updates preserve protocol state", async ({ request }) => {
   const csrf = await login(request);
   const token = await createKey(request, csrf, ["paste:read", "paste:write", "paste:delete"]);

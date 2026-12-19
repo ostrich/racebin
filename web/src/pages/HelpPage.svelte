@@ -4,28 +4,25 @@
   import { appState } from "../app/state";
 
   let apiBase = $derived($appState.config.api_base_url ?? `${location.origin}/api/v1`);
-  const command = (...lines: string[]) => lines.join("\n");
+  const command = (...lines: string[]) => lines.join(" \\\n");
   let examples = $derived([
     [
       "Create a paste",
       command(
-        `curl -X POST "${apiBase}/pastes" \\`,
-        `  -H "Authorization: Bearer $RACEBIN_API_KEY" \\`,
-        `  -H "Content-Type: application/json" \\`,
+        `curl -X POST "${apiBase}/pastes"`,
+        `  -H "Authorization: Bearer $RACEBIN_API_KEY"`,
+        `  -H "Content-Type: application/json"`,
         `  -d '{"title":"Example","body":{"format":"text","content":"Hello","language":"plaintext"},"visibility":"unlisted"}'`
       )
     ],
     [
       "List your pastes",
-      command(
-        `curl "${apiBase}/pastes?owner=me" \\`,
-        `  -H "Authorization: Bearer $RACEBIN_API_KEY"`
-      )
+      command(`curl "${apiBase}/pastes?owner=me"`, `  -H "Authorization: Bearer $RACEBIN_API_KEY"`)
     ],
     [
       "Read a paste",
       command(
-        `curl -X POST "${apiBase}/pastes/PASTE_ID/reads" \\`,
+        `curl -X POST "${apiBase}/pastes/PASTE_ID/reads"`,
         `  -H "Authorization: Bearer $RACEBIN_API_KEY"`,
         `  -H "Idempotency-Key: $(uuidgen)"`
       )
@@ -33,17 +30,17 @@
     [
       "Update a paste",
       command(
-        `curl -X PATCH "${apiBase}/pastes/PASTE_ID" \\`,
-        `  -H "Authorization: Bearer $RACEBIN_API_KEY" \\`,
-        `  -H "If-Match: *" \\`,
-        `  -H "Content-Type: application/json" \\`,
+        `curl -X PATCH "${apiBase}/pastes/PASTE_ID"`,
+        `  -H "Authorization: Bearer $RACEBIN_API_KEY"`,
+        `  -H "If-Match: *"`,
+        `  -H "Content-Type: application/json"`,
         `  -d '{"title":"Updated title","visibility":"public"}'`
       )
     ],
     [
       "Read plain text",
       command(
-        `curl -X POST "${apiBase}/pastes/PASTE_ID/reads" \\`,
+        `curl -X POST "${apiBase}/pastes/PASTE_ID/reads"`,
         `  -H "Authorization: Bearer $RACEBIN_API_KEY"`,
         `  -H "Accept: text/plain"`
       )
@@ -51,25 +48,25 @@
     [
       "Host an image",
       command(
-        `curl "${apiBase}/uploads" \\`,
-        `  -H "Authorization: Bearer $RACEBIN_API_KEY" \\`,
+        `curl "${apiBase}/uploads"`,
+        `  -H "Authorization: Bearer $RACEBIN_API_KEY"`,
         `  -H "Accept: text/plain" -F kind=image -F file=@photo.jpg`
       )
     ],
     [
       "Upload an attachment",
       command(
-        `curl -X POST "${apiBase}/pastes/PASTE_ID/attachments" \\`,
-        `  -H "Authorization: Bearer $RACEBIN_API_KEY" \\`,
-        `  -H "If-Match: *" \\`,
+        `curl -X POST "${apiBase}/pastes/PASTE_ID/attachments"`,
+        `  -H "Authorization: Bearer $RACEBIN_API_KEY"`,
+        `  -H "If-Match: *"`,
         `  -F "file=@./example.txt"`
       )
     ],
     [
       "Delete a paste",
       command(
-        `curl -X DELETE "${apiBase}/pastes/PASTE_ID" \\`,
-        `  -H "Authorization: Bearer $RACEBIN_API_KEY" \\`,
+        `curl -X DELETE "${apiBase}/pastes/PASTE_ID"`,
+        `  -H "Authorization: Bearer $RACEBIN_API_KEY"`,
         `  -H "If-Match: *"`
       )
     ]
