@@ -47,6 +47,11 @@ frontend=true
 api=true
 real_stack=false
 visual=true'
+npm='backend=false
+frontend=true
+api=true
+real_stack=true
+visual=true'
 route_manifest='backend=true
 frontend=true
 api=false
@@ -59,6 +64,12 @@ real_stack=true
 visual=true'
 
 assert_profile 'documentation only' "$none" docs/architecture.md CONTRIBUTING.md
+assert_profile 'Dependabot configuration only' "$none" .github/dependabot.yml
+assert_profile 'Cargo manifest' "$contract" Cargo.toml
+assert_profile 'Cargo lockfile' "$contract" Cargo.lock
+assert_profile 'npm manifest' "$npm" web/package.json
+assert_profile 'npm lockfile' "$npm" web/package-lock.json
+assert_profile 'multiple ecosystems' "$full" web/package-lock.json Cargo.lock
 assert_profile 'generated package metadata only' "$none" packaging/arch/PKGBUILD
 assert_profile 'packaged service definition' "$backend" packaging/racebin.service
 assert_profile 'database migration' "$backend" migrations/postgres/001_initial.sql

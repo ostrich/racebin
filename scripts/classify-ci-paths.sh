@@ -42,7 +42,7 @@ enable_all() {
 classify_path() {
     path=$1
     case "$path" in
-        README.md|CONTRIBUTING.md|LICENSE|THIRD_PARTY_*.md|docs/*|packaging/arch/PKGBUILD|.gitignore)
+        README.md|CONTRIBUTING.md|LICENSE|THIRD_PARTY_*.md|docs/*|packaging/arch/PKGBUILD|.gitignore|.github/dependabot.yml)
             ;;
         packaging/*)
             enable_backend
@@ -50,10 +50,10 @@ classify_path() {
         .github/workflows/*|scripts/classify-ci-paths.sh|scripts/test-classify-ci-paths.sh)
             enable_all
             ;;
-        Cargo.toml|Cargo.lock|build.rs|migrations/*|src/database/*|src/accounts/*|src/instance/*|src/pastes/*|src/cli/*|tests/*)
+        build.rs|migrations/*|src/database/*|src/accounts/*|src/instance/*|src/pastes/*|src/cli/*|tests/*)
             enable_backend
             ;;
-        src/http/*)
+        Cargo.toml|Cargo.lock|src/http/*)
             enable_backend
             enable_api
             enable_real_stack
@@ -91,7 +91,12 @@ classify_path() {
             enable_frontend
             enable_real_stack
             ;;
-        web/e2e/*|web/package.json|web/package-lock.json|web/index.html|web/playwright*.ts|web/tsconfig.json|web/vite.config.*|web/vitest.config.*|web/dist/*)
+        web/package.json|web/package-lock.json)
+            enable_api
+            enable_real_stack
+            enable_visual
+            ;;
+        web/e2e/*|web/index.html|web/playwright*.ts|web/tsconfig.json|web/vite.config.*|web/vitest.config.*|web/dist/*)
             enable_frontend
             enable_visual
             ;;

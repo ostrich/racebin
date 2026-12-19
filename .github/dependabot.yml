@@ -1,0 +1,40 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      actions-compatible:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      cargo-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Keep the editor extensions on the same release as the core.
+      tiptap:
+        patterns: ["@tiptap/*"]
+      # Review browser changes separately from other development tooling.
+      playwright:
+        patterns: ["@playwright/test", "playwright", "playwright-core"]
+      browser-dependencies:
+        dependency-type: production
+        update-types: [minor, patch]
+      development-tools:
+        dependency-type: development
+        update-types: [minor, patch]

@@ -6,14 +6,15 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    - cron: "17 7 * * *"
+    - cron: "17 7 * * 1-6"
+    - cron: "17 7 * * 0" # Sunday includes release, stress and performance checks.
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -27,20 +28,35 @@ jobs:
       real_stack: ${{ steps.classify.outputs.real_stack }}
       visual: ${{ steps.classify.outputs.visual }}
       broad: ${{ steps.classify.outputs.broad }}
+      extended: ${{ steps.classify.outputs.extended }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Validate Dependabot configuration
+        run: |
+          ruby -ryaml -e '
+            config = YAML.safe_load_file(".github/dependabot.yml")
+            abort "Expected Dependabot version 2" unless config.fetch("version") == 2
+            targets = config.fetch("updates").map do |entry|
+              entry.fetch("schedule").fetch("interval")
+              [entry.fetch("package-ecosystem"), entry.fetch("directory")]
+            end
+            expected = [["cargo", "/"], ["github-actions", "/"], ["npm", "/web"]]
+            abort "Unexpected Dependabot targets" unless targets.sort == expected
+          '
       - name: Test change classification
         run: scripts/test-classify-ci-paths.sh
       - name: Classify changed paths
         id: classify
         env:
           EVENT_NAME: ${{ github.event_name }}
+          EXTENDED: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '17 7 * * 0' }}
           PUSH_BASE: ${{ github.event.before }}
           PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          echo "extended=$EXTENDED" >> "$GITHUB_OUTPUT"
           case "$EVENT_NAME" in
             workflow_dispatch)
               printf '%s\n' \
@@ -53,7 +69,7 @@ jobs:
               ;;
             schedule)
               printf '%s\n' \
-                'backend=false' \
+                "backend=$EXTENDED" \
                 'frontend=false' \
                 'api=false' \
                 'real_stack=false' \
@@ -79,6 +95,7 @@ jobs:
             printf '| Real stack | %s |\n' '${{ steps.classify.outputs.real_stack }}'
             printf '| Visual regression | %s |\n' '${{ steps.classify.outputs.visual }}'
             printf '| Broad browser suite | %s |\n' '${{ steps.classify.outputs.broad }}'
+            printf '| Release, stress and performance | %s |\n' '${{ steps.classify.outputs.extended }}'
           } >> "$GITHUB_STEP_SUMMARY"
 
   frontend:
@@ -90,10 +107,10 @@ jobs:
     env:
       TZ: UTC
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -158,7 +175,7 @@ jobs:
         run: node scripts/summarize-playwright-results.mjs
       - name: Upload Playwright failure details
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-functional-failure-details
           path: web/test-results
@@ -174,10 +191,10 @@ jobs:
     env:
       TZ: UTC
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -191,12 +208,26 @@ jobs:
       - name: Run the complete functional browser suite
         run: npm run test:e2e
         working-directory: web
+      - name: Measure large text and Markdown editor workloads
+        if: needs.changes.outputs.extended == 'true'
+        env:
+          RACEBIN_PERFORMANCE: "1"
+        run: npx playwright test --grep @performance --workers=1
+        working-directory: web
+      - name: Upload editor measurements and CPU profile
+        if: success() && needs.changes.outputs.extended == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: editor-performance
+          path: web/test-results
+          if-no-files-found: error
+          retention-days: 14
       - name: Summarize broad browser failures
         if: failure()
         run: node scripts/summarize-playwright-results.mjs
       - name: Upload broad-suite failure details
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-nightly-failure-details
           path: web/test-results
@@ -214,7 +245,7 @@ jobs:
     env:
       TZ: UTC
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Install frontend dependencies
@@ -228,7 +259,7 @@ jobs:
         run: node scripts/summarize-playwright-results.mjs
       - name: Upload visual failure details
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-visual-failure-details
           path: web/test-results
@@ -240,7 +271,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: ${{ needs.changes.outputs.extended == 'true' && 60 || 20 }}
     services:
       postgres:
         image: postgres:18
@@ -260,7 +291,7 @@ jobs:
       CARGO_INCREMENTAL: 0
       CARGO_TERM_COLOR: always
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
@@ -285,6 +316,18 @@ jobs:
         run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - name: Run Rust tests
         run: cargo test --locked --all-features
+      - name: Test optimized builds and stress both database backends
+        if: needs.changes.outputs.extended == 'true'
+        env:
+          PROPTEST_CASES: "1024"
+        run: |
+          cargo test --release --locked --all-features
+          # Each run initializes fresh SQLite and PostgreSQL fixtures.
+          # Run serially: the PostgreSQL suite owns its disposable schema.
+          for pass in 2 3; do
+            echo "Release integration pass $pass of 3"
+            cargo test --release --locked --all-features --test integration
+          done
 
   dependency-audit:
     name: Dependency audit
@@ -293,11 +336,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
