@@ -281,7 +281,7 @@ GitHub Actions begins with a small, tested path classifier. It selects broad
 areas rather than individual tests and defaults unfamiliar paths to complete
 coverage:
 
-- Backend, migration, dependency, and Rust test changes run **Rust**, which
+- Backend, migration, setup reference and Rust test changes run **Rust**, which
   provisions PostgreSQL 18 and runs naming, formatting, strict Clippy, and the
   complete SQLite/PostgreSQL suite.
 - Frontend changes run **Frontend**, which checks the API boundary and CSS
@@ -289,17 +289,43 @@ coverage:
   deterministic browser gate.
 - HTTP/API and generated-contract changes additionally regenerate the OpenAPI
   snapshot and TypeScript wire types.
-- Cross-boundary HTTP or frontend application changes additionally build the
-  Rust application and run the disposable real-stack suite.
+- HTTP, frontend API client, shared route/language catalogs and Help changes
+  run the disposable real-stack suite. The Help test checks line continuations
+  in the displayed commands and sends the example JSON to the test server.
+- Cargo manifests and lockfiles run Rust, frontend, contract and real-stack
+  checks. npm manifests and lockfiles run frontend, contract, real-stack and
+  visual checks. Changes to both select all five.
 - Visual source, asset, dependency, test, or baseline changes run **Visual
   regression** after the frontend job succeeds.
-- Documentation and package-recipe-only changes stop after classification.
+- Most prose and package-recipe-only changes stop after **Select checks**.
+  This job also validates the Dependabot targets and runs
+  `node scripts/check-api-docs.mjs` against the committed OpenAPI snapshot.
+  The Rust suite checks the setup option table and configuration example
+  against Clap, so editing `docs/setup.md` selects Rust.
 
 Push workflows run only for `master`; proposed branch changes run through the
-pull-request event, avoiding duplicate push and pull-request executions. The
-daily schedule runs only **Broad frontend (nightly)** instead of repeating all
-ordinary push jobs. A manual workflow dispatch deliberately selects every
-suite, including the broad browser suite.
+pull-request event, avoiding duplicate push and pull-request executions.
+New commits cancel superseded branch or PR runs, not scheduled or manual runs.
+
+At 07:17 UTC every day, CI runs the broad functional browser suite and Rust
+and npm dependency audits. Sunday adds the Rust job and the extended checks
+below. A manual dispatch selects every suite, including these checks:
+
+- Run the full optimized Rust suite with `PROPTEST_CASES=1024`, then run
+  the optimized integration suite twice more. Each pass uses the same
+  disposable PostgreSQL service, resetting its test schema serially.
+  Never point `RACEBIN_TEST_POSTGRES_URL` at a persistent database.
+- Measure the two editor workloads with `RACEBIN_PERFORMANCE=1` and one
+  browser worker. The `editor-performance` artifact retains the Playwright
+  JSON report and CPU profile for 14 days. Timings are diagnostic, not
+  absolute pass/fail thresholds.
+
+Dependabot checks GitHub Actions, Cargo and `web/` npm dependencies weekly.
+Review major upgrades separately and keep Tiptap packages together. When
+updating Playwright, check the visual runner image digest as well. Rebuild
+and commit changed `web/dist` assets on dependency PRs before merging; CI
+does not write to PR branches. Alerts and security updates are separate
+GitHub repository settings, not controlled by the weekly schedule.
 
 The classifier and its representative path tests live in
 `scripts/classify-ci-paths.sh` and `scripts/test-classify-ci-paths.sh`. Update

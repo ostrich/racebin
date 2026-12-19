@@ -48,6 +48,8 @@ jobs:
           '
       - name: Test change classification
         run: scripts/test-classify-ci-paths.sh
+      - name: Check API guide against OpenAPI
+        run: node scripts/check-api-docs.mjs
       - name: Classify changed paths
         id: classify
         env:

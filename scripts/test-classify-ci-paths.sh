@@ -64,6 +64,12 @@ real_stack=true
 visual=true'
 
 assert_profile 'documentation only' "$none" docs/architecture.md CONTRIBUTING.md
+assert_profile 'setup reference against clap' "$backend" docs/setup.md
+assert_profile 'Help examples against server' 'backend=false
+frontend=true
+api=false
+real_stack=true
+visual=true' web/src/pages/HelpPage.svelte
 assert_profile 'Dependabot configuration only' "$none" .github/dependabot.yml
 assert_profile 'Cargo manifest' "$contract" Cargo.toml
 assert_profile 'Cargo lockfile' "$contract" Cargo.lock

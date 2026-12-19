@@ -9,6 +9,7 @@ printf '%s\n' '==> Checking Rust formatting and repository naming'
 cargo fmt -- --check
 sh scripts/check-naming.sh
 sh scripts/test-classify-ci-paths.sh
+node scripts/check-api-docs.mjs
 
 printf '%s\n' '==> Checking frontend contracts, formatting, and architecture'
 cd web

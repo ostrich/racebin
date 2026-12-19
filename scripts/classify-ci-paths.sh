@@ -42,7 +42,14 @@ enable_all() {
 classify_path() {
     path=$1
     case "$path" in
-        README.md|CONTRIBUTING.md|LICENSE|THIRD_PARTY_*.md|docs/*|packaging/arch/PKGBUILD|.gitignore|.github/dependabot.yml)
+        docs/setup.md)
+            enable_backend
+            ;;
+        web/src/pages/HelpPage.svelte)
+            enable_real_stack
+            enable_visual
+            ;;
+        README.md|CONTRIBUTING.md|LICENSE|THIRD_PARTY_*.md|docs/*|packaging/arch/PKGBUILD|.gitignore|.github/dependabot.yml|scripts/check-api-docs.mjs)
             ;;
         packaging/*)
             enable_backend

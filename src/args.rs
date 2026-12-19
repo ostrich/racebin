@@ -91,7 +91,58 @@ impl Args {
 #[cfg(test)]
 mod tests {
     use super::Args;
-    use clap::Parser;
+    use clap::{CommandFactory, Parser};
+
+    #[test]
+    fn setup_options_and_example_configuration_match_clap() {
+        let setup = include_str!("../docs/setup.md");
+        let config = include_str!("../packaging/racebin.conf.example");
+        let mut command = Args::command();
+        command.build();
+        let mut documented = std::collections::BTreeSet::new();
+        for row in setup.lines().filter(|line| line.starts_with("| `--")) {
+            let columns: Vec<_> = row.split('|').map(|s| s.trim().trim_matches('`')).collect();
+            let flag = columns[1].strip_prefix("--").unwrap();
+            let arg = command
+                .get_arguments()
+                .find(|arg| arg.get_long() == Some(flag))
+                .unwrap_or_else(|| panic!("Unknown option in docs/setup.md: --{flag}"));
+            assert_eq!(arg.get_env().unwrap(), columns[2], "--{flag}");
+            assert!(documented.insert(columns[2]), "Duplicate option --{flag}");
+            if let Some(default) = arg.get_default_values().first() {
+                assert_eq!(default, columns[3], "Incorrect default for --{flag}");
+            } else if flag != "database-url" {
+                assert_eq!(columns[3], "unset", "--{flag}");
+            }
+        }
+        for arg in command
+            .get_arguments()
+            .filter(|arg| arg.get_env().is_some())
+        {
+            let name = arg.get_env().unwrap().to_str().unwrap();
+            if !documented.contains(name) {
+                let flag = arg.get_long().unwrap();
+                assert!(
+                    matches!(
+                        flag,
+                        "site-name" | "plain-home" | "attachments" | "qr-codes"
+                    ) && setup.contains(&format!("`--{flag}`")),
+                    "Undocumented option: --{flag}"
+                );
+            }
+        }
+        for line in config.lines().chain(setup.lines()) {
+            let line = line.trim_start_matches(['#', ' ']);
+            if let Some((name, _)) = line.split_once('=') {
+                if name.starts_with("RACEBIN_") {
+                    assert!(
+                        documented.contains(name),
+                        "Unknown configuration key: {name}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn plain_home_is_opt_in() {
