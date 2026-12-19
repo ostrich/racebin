@@ -16,7 +16,7 @@ actix-multipart = "0.8"
 actix-web = { version = "4.18.2", default-features = false, features = [
 "compat", "compress-brotli", "compress-gzip", "cookies", "macros", "unicode"] }
 ammonia = "4.2.5"
-argon2 = "0.5"
+argon2 = "0.6"
 clap = { version = "4.6", features = ["derive", "env"] }
 env_logger = "0.11"
 futures = "0.3"
