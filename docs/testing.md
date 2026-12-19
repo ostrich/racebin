@@ -320,12 +320,18 @@ below. A manual dispatch selects every suite, including these checks:
   JSON report and CPU profile for 14 days. Timings are diagnostic, not
   absolute pass/fail thresholds.
 
-Dependabot checks GitHub Actions, Cargo and `web/` npm dependencies weekly.
-Review major upgrades separately and keep Tiptap packages together. When
-updating Playwright, check the visual runner image digest as well. Rebuild
-and commit changed `web/dist` assets on dependency PRs before merging; CI
-does not write to PR branches. Alerts and security updates are separate
-GitHub repository settings, not controlled by the weekly schedule.
+Dependabot alerts and security updates are enabled in the GitHub repository
+settings. Routine version PRs are disabled: the required schedule is not a
+security-update delay. The `security-fixes` group batches security updates
+separately for npm, Cargo and GitHub Actions.
+
+After successful PR CI, `security-lockfiles.yml` can squash-merge a verified
+Dependabot group commit modifying only `web/package-lock.json` or `Cargo.lock`.
+It checks the actual jobs for that ecosystem and the current base and head.
+The privileged workflow uses GitHub metadata only, never PR code or artifacts.
+If master moved, ask Dependabot to rebase and rerun CI. Other changes, including
+workflow updates, manifest edits and regenerated `web/dist`, require manual
+review. Rebuild and commit changed assets before merging. Deployment is manual.
 
 The classifier and its representative path tests live in
 `scripts/classify-ci-paths.sh` and `scripts/test-classify-ci-paths.sh`. Update

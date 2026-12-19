@@ -41,6 +41,9 @@ jobs:
             abort "Expected Dependabot version 2" unless config.fetch("version") == 2
             targets = config.fetch("updates").map do |entry|
               entry.fetch("schedule").fetch("interval")
+              abort "Routine version PRs must be disabled" unless entry.fetch("open-pull-requests-limit") == 0
+              group = entry.fetch("groups").fetch("security-fixes")
+              abort "Expected grouped security updates" unless group == {"applies-to" => "security-updates", "patterns" => ["*"]}
               [entry.fetch("package-ecosystem"), entry.fetch("directory")]
             end
             expected = [["cargo", "/"], ["github-actions", "/"], ["npm", "/web"]]

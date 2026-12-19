@@ -1,40 +1,33 @@
 version: 2
+# Dependabot requires a schedule, but zero disables routine version PRs.
+# Security updates have a separate limit and are not tied to this schedule.
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 0
     groups:
-      actions-compatible:
+      security-fixes:
+        applies-to: security-updates
         patterns: ["*"]
-        update-types: [minor, patch]
 
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     groups:
-      cargo-minor-and-patch:
+      security-fixes:
+        applies-to: security-updates
         patterns: ["*"]
-        update-types: [minor, patch]
 
   - package-ecosystem: npm
     directory: /web
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
-      # Keep the editor extensions on the same release as the core.
-      tiptap:
-        patterns: ["@tiptap/*"]
-      # Review browser changes separately from other development tooling.
-      playwright:
-        patterns: ["@playwright/test", "playwright", "playwright-core"]
-      browser-dependencies:
-        dependency-type: production
-        update-types: [minor, patch]
-      development-tools:
-        dependency-type: development
-        update-types: [minor, patch]
+      security-fixes:
+        applies-to: security-updates
+        patterns: ["*"]
