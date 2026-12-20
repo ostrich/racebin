@@ -2608,6 +2608,7 @@
             ]
           },
           "filename": {
+            "description": "For images, only the owner's session or read-authorized key sees the original\nname. Other callers receive the upload ID plus the detected extension.\nUse download_url directly; do not construct it from this field.",
             "type": "string"
           },
           "height": {

@@ -21,6 +21,11 @@ pub(super) fn configure(c: &mut web::ServiceConfig) {
         .service(delete_upload)
         .service(admin_uploads);
 }
+
+fn image_filename(upload: &Upload) -> String {
+    format!("{}.{}", upload.id, extension(upload))
+}
+
 fn extension(upload: &Upload) -> &'static str {
     match upload.media_type.as_str() {
         "image/jpeg" => "jpg",
@@ -37,6 +42,9 @@ pub(crate) struct UploadResource {
     owner_id: i64,
     owner_username: Option<String>,
     kind: String,
+    /// For images, only the owner's session or read-authorized key sees the original
+    /// name. Other callers receive the upload ID plus the detected extension.
+    /// Use download_url directly; do not construct it from this field.
     filename: String,
     title: String,
     visibility: String,
@@ -61,19 +69,25 @@ pub(crate) struct UploadResource {
 fn resource(req: &HttpRequest, p: &Principal, u: Upload) -> UploadResource {
     let id = &u.id;
     let url = contract::absolute(req, &format!("/uploads/{id}"));
-    let mut segment = url::Url::parse("https://placeholder.invalid/").expect("static URL");
-    segment
-        .path_segments_mut()
-        .expect("hierarchical")
-        .push(&u.filename);
-    let download_url = contract::absolute(req, &format!("/f/{id}{}", segment.path()));
-    let (direct_url, thumbnail_url) = if u.kind == "image" {
+    let (public_name, direct_url, download_url, thumbnail_url) = if u.kind == "image" {
+        let public_name = image_filename(&u);
+        let owner_can_read = p.user_id() == Some(u.owner_id) && u.can(p, "upload:read");
+        let direct = contract::absolute(req, &format!("/i/{public_name}"));
+        let download = contract::absolute(req, &format!("/f/{public_name}"));
         (
-            contract::absolute(req, &format!("/i/{id}.{}", extension(&u))),
+            (!owner_can_read).then_some(public_name),
+            direct,
+            download,
             Some(contract::absolute(req, &format!("/t/{id}.png"))),
         )
     } else {
-        (download_url.clone(), None)
+        let mut segment = url::Url::parse("https://placeholder.invalid/").expect("static URL");
+        segment
+            .path_segments_mut()
+            .expect("hierarchical")
+            .push(&u.filename);
+        let download = contract::absolute(req, &format!("/f/{id}{}", segment.path()));
+        (None, download.clone(), download, None)
     };
     UploadResource {
         url,
@@ -87,7 +101,7 @@ fn resource(req: &HttpRequest, p: &Principal, u: Upload) -> UploadResource {
         owner_id: u.owner_id,
         owner_username: u.owner_username.filter(|_| p.can("upload:manage")),
         kind: u.kind,
-        filename: u.filename,
+        filename: public_name.unwrap_or(u.filename),
         title: u.title,
         visibility: u.visibility,
         media_type: u.media_type,

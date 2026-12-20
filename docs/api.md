@@ -124,6 +124,14 @@ the site origin. For ShareX or Plasma Share Uploader, use a multipart POST
 with binary field `file`, static `kind` and a bearer header. Do not put
 credentials in shared links.
 
+For hosted images, recipients see `<id>.<extension>` as the filename. The
+owner can still search the original name and see it with a session or
+`upload:read` key. Use the returned URLs rather than constructing them from
+`filename`: image downloads use `/f/<id>.<extension>`, and older download
+links containing the original name no longer work. Share pages and inline
+image URLs are unchanged. Explicit titles and embedded image metadata remain
+visible to recipients. Generic files retain their original download names.
+
 - GET `/uploads` with `upload:list` lists your uploads, not other users'
   unlisted links. Use `kind=image` or `kind=file`, `q`, `sort`, and paging.
 - GET `/uploads/{id}` reads metadata. Private metadata, thumbnails and bytes

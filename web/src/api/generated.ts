@@ -1473,6 +1473,11 @@ export interface components {
             etag: string;
             /** Format: date-time */
             expires_at?: string | null;
+            /**
+             * @description For images, only the owner's session or read-authorized key sees the original
+             *     name. Other callers receive the upload ID plus the detected extension.
+             *     Use download_url directly; do not construct it from this field.
+             */
             filename: string;
             /** Format: int64 */
             height?: number | null;

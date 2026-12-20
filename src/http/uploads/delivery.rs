@@ -4,6 +4,7 @@ pub(crate) fn routes(config: &mut web::ServiceConfig) {
     for path in [
         "/i/{id:[0-9a-f]+}.{ext}",
         "/t/{id}.png",
+        "/f/{id:[0-9a-f]+}.{ext}",
         "/f/{id}/{filename}",
     ] {
         config.service(
@@ -29,15 +30,23 @@ async fn deliver(
     let upload = attempt!(domain::read(db, &p, id).await.map_err(domain_error));
     let thumbnail = req.path().starts_with("/t/");
     let download = req.path().starts_with("/f/");
-    if download {
-        if params.filename.as_deref() != Some(upload.filename.as_str()) {
+    let filename = if let Some(name) = params.into_inner().filename {
+        if upload.kind != "file" || name != upload.filename {
             return domain_error(domain::missing());
         }
-    } else if upload.kind != "image"
-        || (!thumbnail && req.match_info().get("ext") != Some(extension(&upload)))
-    {
-        return domain_error(domain::missing());
-    }
+        name
+    } else {
+        if upload.kind != "image"
+            || (!thumbnail && req.match_info().get("ext") != Some(extension(&upload)))
+        {
+            return domain_error(domain::missing());
+        }
+        if thumbnail {
+            format!("{id}.png")
+        } else {
+            image_filename(&upload)
+        }
+    };
     let path = attempt!(if thumbnail {
         domain::storage::thumbnail(db, &upload).await
     } else {
@@ -67,7 +76,7 @@ async fn deliver(
         .set_content_type(content_type)
         .set_content_disposition(header::ContentDisposition {
             disposition,
-            parameters: vec![header::DispositionParam::Filename(upload.filename)],
+            parameters: vec![header::DispositionParam::Filename(filename)],
         })
         .into_response(&req);
     let headers = response.headers_mut();

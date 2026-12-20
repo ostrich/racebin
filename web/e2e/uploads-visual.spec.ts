@@ -22,7 +22,7 @@ const image: Upload = {
   url: "/uploads/logo",
   thumbnail_url: "/t/logo.png",
   direct_url: "/i/logo.png",
-  download_url: "/f/logo/logo.png",
+  download_url: "/f/logo.png",
   etag: '"upload-logo-1"',
   can_edit: true,
   can_delete: true

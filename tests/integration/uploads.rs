@@ -67,6 +67,8 @@ pub(super) async fn contract(db: Database) {
         409
     );
     let url = data["direct_url"].as_str().unwrap();
+    assert!(url.ends_with("/sample%20file.txt"));
+    assert_eq!(data["download_url"], url);
     let get = || test::TestRequest::get().uri(url);
     let partial = test::call_service(
         &app,
@@ -163,13 +165,44 @@ pub(super) async fn contract(db: Database) {
     let image: Value =
         test::call_and_read_body_json(&app, send("image", png.clone(), "good-image")).await;
     assert_eq!(image["width"], 3, "{image}");
+    let id = image["id"].as_str().unwrap();
+    let public_name = format!("{id}.png");
+    assert_eq!(image["filename"], "sample file.txt");
+    assert!(image["download_url"]
+        .as_str()
+        .unwrap()
+        .ends_with(&format!("/f/{public_name}")));
+    let metadata = || test::TestRequest::get().uri(&format!("/api/v1/uploads/{id}"));
+    for request in [
+        metadata().to_request(),
+        metadata()
+            .insert_header(("Authorization", format!("Bearer {unprivileged}")))
+            .to_request(),
+    ] {
+        let shared: Value = test::call_and_read_body_json(&app, request).await;
+        assert_eq!(shared["filename"], public_name);
+        assert!(!shared.to_string().contains("sample"));
+    }
+    let library: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/uploads?q=sample")
+            .insert_header(auth.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(library["items"][0]["filename"], "sample file.txt");
+    for path in [format!("/f/{id}/sample%20file.txt"), format!("/f/{id}.txt")] {
+        let request = test::TestRequest::get().uri(&path).to_request();
+        assert_eq!(test::call_service(&app, request).await.status(), 404);
+    }
     let key: String = sqlx::query_scalar("SELECT storage_key FROM uploads WHERE owner_id=9898")
         .fetch_one(db.pool())
         .await
         .unwrap();
     let thumb = db.data_dir.join("uploads/thumbnails").join(&key);
     std::fs::remove_file(&thumb).unwrap();
-    for field in ["direct_url", "thumbnail_url"] {
+    for field in ["direct_url", "thumbnail_url", "download_url"] {
         let resp = test::call_service(
             &app,
             test::TestRequest::get()
@@ -178,7 +211,19 @@ pub(super) async fn contract(db: Database) {
         )
         .await;
         assert_eq!(resp.status(), 200);
-        if field == "direct_url" {
+        let disposition = resp
+            .headers()
+            .get("content-disposition")
+            .unwrap()
+            .to_str()
+            .unwrap();
+        assert!(disposition.contains(&public_name), "{disposition}");
+        assert!(!disposition.contains("sample"));
+        assert_eq!(
+            disposition.starts_with("attachment"),
+            field == "download_url"
+        );
+        if field != "thumbnail_url" {
             assert_eq!(test::read_body(resp).await.as_ref(), png)
         }
     }
