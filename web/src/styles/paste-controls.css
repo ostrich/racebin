@@ -1,7 +1,3 @@
-.paste-meta a {
-  color: inherit;
-  text-decoration: none;
-}
 .paste-meta a:hover {
   text-decoration: underline;
 }

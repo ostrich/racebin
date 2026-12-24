@@ -5,6 +5,21 @@ test.beforeEach(async ({ page }) => {
   await mockApi(page, true);
 });
 
+test("linked metadata badges retain the shared badge text color", async ({ page }) => {
+  await page.goto("/pastes");
+  const badge = page.locator("a.meta-badge").first();
+  await expect(badge).toBeVisible();
+  const expected = await badge.evaluate((link) => {
+    const label = document.createElement("span");
+    label.className = "meta-badge";
+    link.after(label);
+    const color = getComputedStyle(label).color;
+    label.remove();
+    return color;
+  });
+  await expect(badge).toHaveCSS("color", expected);
+});
+
 test("the bundled interface font is available", async ({ page }) => {
   await page.goto("/");
   const faces = await page.evaluate(
