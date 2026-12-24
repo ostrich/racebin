@@ -373,6 +373,7 @@
       class:admin-upload-list={admin && adminView === "list"}
     >
       {#each data.items as item (item.id)}
+        {@const kind = item.kind === "image" ? "image" : "file"}
         <article class="panel upload-card" class:selected={selected.has(item.id)}>
           <input
             class="upload-hit"
@@ -392,13 +393,18 @@
                 loading="lazy"
                 alt=""
                 src={item.thumbnail_url}
-              />{:else}<span class="upload-placeholder">File</span>{/if}
+              />{:else}<span class="upload-placeholder"><Icon name={kind} /></span>{/if}
             <div class="upload-info">
               <strong>{item.title || item.filename}</strong>{#if admin && item.title}<span
                   >{item.filename}</span
-                >{/if}<span>{item.visibility} · {formatByteSize(item.size_bytes)}</span><span
-                >{formatDate(item.created_at)}</span
-              >
+                >{/if}
+              <div class="upload-meta">
+                <span class="meta-badge"
+                  ><Icon name={kind} />{kind === "image" ? "Image" : "File"}</span
+                >
+                <span>{item.visibility} · {formatByteSize(item.size_bytes)}</span>
+              </div>
+              <span>{formatDate(item.created_at)}</span>
             </div>
           </Link>
           {#if admin}<Link

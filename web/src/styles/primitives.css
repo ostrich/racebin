@@ -60,6 +60,21 @@ select:hover:not(:disabled) {
   justify-content: space-between;
   gap: var(--space-4);
 }
+.meta-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-radius: 3px;
+  background: var(--color-surface-subtle);
+  padding: 3px 6px;
+  color: var(--color-label);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.meta-badge svg {
+  width: 1em;
+  height: 1em;
+}
 .muted,
 .result-count {
   color: var(--color-muted);

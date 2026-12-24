@@ -166,16 +166,6 @@
   gap: 6px 9px;
   min-width: 0;
 }
-.paste-meta .meta-badge {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 3px;
-  background: var(--color-surface-subtle);
-  padding: 3px 6px;
-  color: var(--color-label);
-  text-decoration: none;
-  white-space: nowrap;
-}
 .paste-meta .meta-detail {
   display: inline-flex;
   align-items: center;

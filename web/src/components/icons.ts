@@ -9,6 +9,8 @@ import Code from "@lucide/svelte/icons/code";
 import Copy from "@lucide/svelte/icons/copy";
 import Ellipsis from "@lucide/svelte/icons/ellipsis";
 import Eraser from "@lucide/svelte/icons/eraser";
+import File from "@lucide/svelte/icons/file";
+import Image from "@lucide/svelte/icons/image";
 import FileText from "@lucide/svelte/icons/file-text";
 import FileCode from "@lucide/svelte/icons/file-code";
 import Folder from "@lucide/svelte/icons/folder";
@@ -59,6 +61,8 @@ export const icons = {
   copy: Copy,
   "edit-3": PenLine,
   eraser: Eraser,
+  file: File,
+  image: Image,
   "file-code": FileCode,
   "file-text": FileText,
   folder: Folder,

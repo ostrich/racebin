@@ -146,6 +146,24 @@ test.describe("hosted uploads", () => {
       }
     );
   }
+  test("hosting badges distinguish an image from the same filename hosted as a file", async ({
+    page
+  }) => {
+    await page.route(/\/api\/v1\/uploads(\?.*)?$/, (route) =>
+      route.fulfill({
+        json: {
+          items: [image, { ...file, filename: image.filename, media_type: image.media_type }],
+          pagination: { page: 1, page_size: 25, total_items: 2, total_pages: 1 }
+        }
+      })
+    );
+    await page.goto("/uploads");
+    for (const view of ["grid", "list"]) {
+      await page.getByLabel("View", { exact: true }).selectOption(view);
+      await expect(page.locator(".upload-meta .meta-badge")).toHaveText(["Image", "File"]);
+      await expect(page.locator(".upload-placeholder svg")).toHaveCount(1);
+    }
+  });
   test.describe("touch", () => {
     test.use({ hasTouch: true, viewport: { width: 320, height: 700 } });
     test("touch targets remain visible and the action bar follows scrolling", async ({ page }) => {
