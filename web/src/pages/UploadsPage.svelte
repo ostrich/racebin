@@ -13,7 +13,9 @@
   import { showNotice } from "../app/notices";
   import { navigate } from "../navigation";
   import { formatByteSize, formatDate } from "../format";
-  import UploadLinks from "../components/UploadLinks.svelte";
+  import type { Snippet } from "svelte";
+  import UploadSelection from "../components/UploadSelection.svelte";
+  import Icon from "../components/Icon.svelte";
   import Link from "../components/Link.svelte";
   import Pagination from "../components/Pagination.svelte";
   import AdminFilters from "../components/AdminFilters.svelte";
@@ -89,16 +91,35 @@
       selected,
       event.shiftKey ? anchor : undefined,
       id,
-      (event.currentTarget as HTMLInputElement).checked
+      !selected.has(id)
     );
     anchor = id;
+  }
+  function selectModified(id: string, event: MouseEvent) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) {
+      event.preventDefault();
+      toggle(id, event);
+    }
+  }
+  function escapeSelection(event: KeyboardEvent) {
+    if (
+      event.key !== "Escape" ||
+      !selected.size ||
+      event.defaultPrevented ||
+      document.querySelector(":popover-open, dialog[open]")
+    )
+      return;
+    selectAll(false);
   }
   async function remove() {
     const items = chosen;
     if (
       !(await confirmAction({
         title: "Delete selected uploads?",
-        message: "Permanently remove " + items.length + " uploads and invalidate their links.",
+        message:
+          items.length === 1
+            ? "Permanently remove this upload and invalidate its links."
+            : `Permanently remove ${items.length} uploads and invalidate their links.`,
         dangerous: true,
         confirmLabel: "Delete"
       }))
@@ -121,6 +142,7 @@
   }
 </script>
 
+<svelte:window onkeydown={escapeSelection} />
 {#snippet viewSwitch()}
   <select
     class="library-view-switch"
@@ -133,12 +155,14 @@
     ><option value="grid">Grid</option><option value="list">List</option></select
   >
 {/snippet}
-{#snippet deleteButton()}
-  {#if chosen.length}<button
-      class="button danger"
-      disabled={busy || chosen.some((i) => !i.can_delete)}
-      onclick={remove}>Delete ({chosen.length})</button
-    >{/if}
+{#snippet selectionActions(move?: Snippet, moving = false)}
+  <UploadSelection
+    items={chosen}
+    {move}
+    busy={busy || moving}
+    clear={() => selectAll(false)}
+    {remove}
+  />
 {/snippet}
 
 {#if admin}<AdminLayout title="All uploads">{@render library()}</AdminLayout>{:else}<section
@@ -322,11 +346,14 @@
         {selectAll}
         reload={() => reload++}
         view={viewSwitch}
+        {selectionActions}
         disabled={busy}
       />
     {:else}
-      <div class="upload-line">
-        <span>{data.pagination.total_items} uploads</span>
+      <div class="admin-upload-controls" class:selection-active={chosen.length > 0}>
+        {#if chosen.length}{@render selectionActions()}{:else}<span
+            >{data.pagination.total_items} uploads</span
+          >{/if}
         <label class="check"
           ><input
             type="checkbox"
@@ -337,29 +364,30 @@
           /> Select all on page</label
         >
         {@render viewSwitch()}
-        {@render deleteButton()}
-      </div>
-    {/if}
-    {#if chosen.length}
-      <div class="upload-line">
-        <UploadLinks items={chosen} />
-        {#if !admin}{@render deleteButton()}{/if}
       </div>
     {/if}
     <div
       class="upload-library"
+      class:selecting={chosen.length > 0}
       class:tiles={(admin ? adminView : $uploadView) === "grid"}
       class:admin-upload-list={admin && adminView === "list"}
     >
       {#each data.items as item (item.id)}
-        <article class="panel upload-card">
+        <article class="panel upload-card" class:selected={selected.has(item.id)}>
           <input
+            class="upload-hit"
             type="checkbox"
             aria-label={"Select " + item.filename}
             checked={selected.has(item.id)}
             onclick={(event) => toggle(item.id, event)}
           />
-          <Link class="upload-open" href={"/uploads/" + item.id}>
+          <span class="upload-mark" aria-hidden="true"><Icon name="check" /></span>
+          <Link
+            class="upload-open"
+            inert={chosen.length > 0}
+            onclickcapture={(event: MouseEvent) => selectModified(item.id, event)}
+            href={"/uploads/" + item.id}
+          >
             {#if item.thumbnail_url}<img
                 loading="lazy"
                 alt=""
@@ -373,7 +401,9 @@
               >
             </div>
           </Link>
-          {#if admin}<Link href={"/admin/uploads?owner_id=" + item.owner_id}
+          {#if admin}<Link
+              inert={chosen.length > 0}
+              href={"/admin/uploads?owner_id=" + item.owner_id}
               >{item.owner_username ?? item.owner_id}</Link
             >{/if}
         </article>

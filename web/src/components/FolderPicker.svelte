@@ -52,6 +52,8 @@
     class="button folder-picker-trigger"
     type="button"
     {disabled}
+    aria-label={label}
+    title={label}
     aria-haspopup="dialog"
     aria-controls={popoverId}
     bind:this={trigger}

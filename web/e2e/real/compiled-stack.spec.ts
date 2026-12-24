@@ -193,8 +193,8 @@ test("hosting grants, independent uploads and private links survive disabling cr
       .locator(".upload-card input")
       .last()
       .click({ modifiers: ["Shift"] });
-    await expect(page.getByRole("button", { name: "Copy all (3)" })).toBeVisible();
-    await page.getByRole("button", { name: "Move 3" }).click();
+    await expect(page.getByRole("button", { name: "Copy share links" })).toBeVisible();
+    await page.getByRole("button", { name: "Move", exact: true }).click();
     await page.getByRole("button", { name: "Project assets 2" }).click();
     await expect(page.getByRole("button", { name: "Move", exact: true })).toBeDisabled();
     await browse.click();

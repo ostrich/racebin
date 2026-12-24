@@ -1,1 +1,0 @@
-import{l as e}from"./index-BVbedF_M.js";async function t(e){try{return await navigator.clipboard.writeText(e),!0}catch{return!1}}async function n(n,r,i=`Could not copy to the clipboard.`){await t(n)?e(r):e(i,`error`)}export{n,t};

@@ -1,4 +1,5 @@
 import type { LucideIcon } from "@lucide/svelte";
+import X from "@lucide/svelte/icons/x";
 import ArrowUp from "@lucide/svelte/icons/arrow-up";
 import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
 import Archive from "@lucide/svelte/icons/archive";
@@ -50,6 +51,7 @@ export const icons = {
   "align-right": TextAlignEnd,
   "arrow-up": ArrowUp,
   "arrow-up-down": ArrowUpDown,
+  x: X,
   archive: Archive,
   check: Check,
   "chevron-down": ChevronDown,

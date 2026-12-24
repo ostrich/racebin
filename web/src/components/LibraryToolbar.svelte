@@ -28,6 +28,7 @@
     selectAll,
     reload,
     view,
+    selectionActions,
     disabled = false
   }: {
     library: "pastes" | "uploads";
@@ -39,6 +40,7 @@
     selectAll: (checked: boolean) => void;
     reload: () => void;
     view: Snippet;
+    selectionActions?: Snippet<[Snippet, boolean]>;
     disabled?: boolean;
   } = $props();
   let api = $derived(
@@ -143,32 +145,39 @@
   }
 </script>
 
+{#snippet movePicker()}
+  <FolderPicker
+    {library}
+    overview={folders}
+    mode="move"
+    label={!selectionActions && selected.size ? `Move ${selected.size}` : "Move"}
+    disabled={!selected.size || moving || disabled}
+    onselect={(folderId) => {
+      void moveSelected(folderId);
+    }}
+  />
+{/snippet}
 <TextInputDialog bind:this={folderNameDialog} />
-<div class="library-selection-bar">
-  <div class="library-folder-controls">
-    <FolderPicker
-      {library}
-      overview={folders}
-      mode="browse"
-      label={location.label}
-      currentFolderId={location.id}
-      unfiled={location.unfiled}
-      onselect={browseFolder}
-      oncreate={createFolder}
-      onrename={renameFolder}
-      ondelete={deleteFolder}
-    />
-    <FolderPicker
-      {library}
-      overview={folders}
-      mode="move"
-      label={selected.size ? `Move ${selected.size}` : "Move"}
-      disabled={!selected.size || moving || disabled}
-      onselect={(folderId) => {
-        void moveSelected(folderId);
-      }}
-    />
-  </div>
+<div class="library-selection-bar" class:selection-active={selectionActions && selected.size > 0}>
+  {#if selectionActions && selected.size}
+    {@render selectionActions(movePicker, moving)}
+  {:else}
+    <div class="library-folder-controls">
+      <FolderPicker
+        {library}
+        overview={folders}
+        mode="browse"
+        label={location.label}
+        currentFolderId={location.id}
+        unfiled={location.unfiled}
+        onselect={browseFolder}
+        oncreate={createFolder}
+        onrename={renameFolder}
+        ondelete={deleteFolder}
+      />
+      {@render movePicker()}
+    </div>
+  {/if}
   {@render view()}
   <label class="library-select-all"
     ><input
