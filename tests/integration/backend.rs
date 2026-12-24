@@ -522,10 +522,22 @@ pub(super) async fn backend_contract(repo: Database) {
         .create_paste(&owner, &paste_input("owner secret", "private"))
         .await
         .unwrap();
-    let folder = services.create_folder(&owner, "Scripts").await.unwrap();
-    assert!(services.create_folder(&owner, "scripts").await.is_err());
+    let folder = services
+        .storage
+        .paste_folders()
+        .create(&owner, "Scripts")
+        .await
+        .unwrap();
+    assert!(services
+        .storage
+        .paste_folders()
+        .create(&owner, "scripts")
+        .await
+        .is_err());
     let moved = services
-        .move_pastes(
+        .storage
+        .paste_folders()
+        .move_items(
             &owner,
             std::slice::from_ref(&private_paste.id),
             Some(folder.id),
@@ -544,7 +556,14 @@ pub(super) async fn backend_contract(repo: Database) {
         Some(folder.id)
     );
     assert_eq!(
-        services.list_folders(&owner).await.unwrap().items[0].paste_count,
+        services
+            .storage
+            .paste_folders()
+            .list(&owner)
+            .await
+            .unwrap()
+            .items[0]
+            .item_count,
         1
     );
     let folder_page = services
@@ -561,7 +580,9 @@ pub(super) async fn backend_contract(repo: Database) {
         .unwrap();
     assert_eq!(folder_page.items.len(), 1);
     let deleted = services
-        .delete_folder(&owner, folder.id)
+        .storage
+        .paste_folders()
+        .delete(&owner, folder.id)
         .await
         .unwrap()
         .unwrap();
@@ -1411,10 +1432,22 @@ pub(super) async fn backend_contract(repo: Database) {
     }
     folder_transaction.commit().await.unwrap();
     let folder_limit = services
-        .create_folder(&owner, "one-folder-too-many")
+        .storage
+        .paste_folders()
+        .create(&owner, "one-folder-too-many")
         .await
         .unwrap_err();
     assert_eq!(folder_limit.code, "folder_limit");
+    let uploads = repo.upload_folders();
+    let folder = uploads.create(&owner, "bounded-folder-0").await.unwrap();
+    assert!(uploads.create(&owner, "Bounded-Folder-0").await.is_err());
+    assert!(repo
+        .paste_folders()
+        .delete(&owner, folder.id)
+        .await
+        .unwrap()
+        .is_none());
+    assert_eq!(uploads.list(&owner).await.unwrap().items.len(), 1);
 
     assert!(services
         .delete_paste(&owner, &unlisted.id, None)

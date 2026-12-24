@@ -140,7 +140,12 @@ pub(super) async fn hot_path_contract(repo: &Database) {
 
     let owner = principal(owner_id, "query-reader", "user");
     let services = PasteService::new(repo.clone());
-    let folder = services.create_folder(&owner, "Examples").await.unwrap();
+    let folder = services
+        .storage
+        .paste_folders()
+        .create(&owner, "Examples")
+        .await
+        .unwrap();
     for index in 0..3 {
         let paste = services
             .create_paste(
@@ -206,9 +211,9 @@ pub(super) async fn hot_path_contract(repo: &Database) {
             .get("owner_username")
             .is_none());
     }
-    let folders = services.list_folders(&owner).await.unwrap();
+    let folders = services.storage.paste_folders().list(&owner).await.unwrap();
     assert_eq!((folders.total_count, folders.unfiled_count), (3, 1));
-    assert_eq!(folders.items[0].paste_count, 2);
+    assert_eq!(folders.items[0].item_count, 2);
 
     accounts::create_invitation(repo, owner_id, Some("later invitation"))
         .await

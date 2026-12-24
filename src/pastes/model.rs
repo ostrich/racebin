@@ -126,23 +126,6 @@ pub struct PasteQuery {
     pub direction: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, FromRow)]
-pub struct Folder {
-    pub id: i64,
-    #[serde(skip)]
-    pub owner_id: i64,
-    pub name: String,
-    pub created_at: i64,
-    pub paste_count: i64,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct FolderOverview {
-    pub items: Vec<Folder>,
-    pub total_count: i64,
-    pub unfiled_count: i64,
-}
-
 #[derive(Debug, Serialize)]
 pub struct Page<T> {
     pub items: Vec<T>,

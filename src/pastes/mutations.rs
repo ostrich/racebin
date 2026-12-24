@@ -52,7 +52,9 @@ impl PasteService {
                     "Folder organization is private to the paste owner",
                 ));
             }
-            self.validate_folder_owner(current.owner_id.unwrap_or_default(), folder)
+            self.storage
+                .paste_folders()
+                .validate(current.owner_id.unwrap_or_default(), folder)
                 .await?;
             folder
         } else {

@@ -35,7 +35,10 @@ impl PasteService {
         let content = validated_content(content_kind, input.content.as_deref().unwrap_or(""))?;
         let id = Uuid::new_v4().simple().to_string()[..24].to_string();
         let folder_id = input.folder_id.flatten();
-        self.validate_folder_owner(owner, folder_id).await?;
+        self.storage
+            .paste_folders()
+            .validate(owner, folder_id)
+            .await?;
         sqlx::query(
             "INSERT INTO pastes(id,owner_id,folder_id,title,content,content_kind,language,visibility,
                                created_at,updated_at,modified_at,revision,expires_at,last_read_at,read_count,read_limit,creation_state)
@@ -147,7 +150,10 @@ impl PasteService {
 
         validate_input(input, now)?;
         let folder_id = input.folder_id.flatten();
-        self.validate_folder_owner(owner, folder_id).await?;
+        self.storage
+            .paste_folders()
+            .validate(owner, folder_id)
+            .await?;
         let id = Uuid::new_v4().simple().to_string()[..24].to_string();
         let has_attachments = attachment_count > 0;
         let operation_token = has_attachments.then(|| Uuid::new_v4().simple().to_string());

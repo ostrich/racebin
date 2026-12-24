@@ -1,5 +1,6 @@
 use crate::accounts::{api_keys::ApiKey, AdminUser, Invitation, User};
-use crate::pastes::{Attachment, Folder, FolderOverview};
+use crate::folders::{Folder, FolderOverview};
+use crate::pastes::Attachment;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -240,7 +241,7 @@ impl From<Folder> for FolderResource {
             id: folder.id,
             name: folder.name,
             created_at: super::format_timestamp(folder.created_at),
-            paste_count: folder.paste_count,
+            paste_count: folder.item_count,
         }
     }
 }

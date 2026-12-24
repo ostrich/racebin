@@ -45,7 +45,7 @@ pub async fn copy_database(
     .await
     .map_err(|e| e.to_string())?;
     let folders =
-        sqlx::query("SELECT id,owner_id,name,name_key,created_at FROM folders ORDER BY id")
+        sqlx::query("SELECT id,owner_id,name,name_key,created_at,library FROM folders ORDER BY id")
             .fetch_all(&mut *source_tx)
             .await
             .map_err(|e| e.to_string())?;
@@ -163,7 +163,7 @@ pub async fn copy_database(
     }
     for row in folders {
         sqlx::query(
-            "INSERT INTO folders(id,owner_id,name,name_key,created_at) VALUES($1,$2,$3,$4,$5)",
+            "INSERT INTO folders(id,owner_id,name,name_key,created_at,library) VALUES($1,$2,$3,$4,$5,$6)",
         )
         .bind(row.try_get::<i64, _>("id").map_err(|e| e.to_string())?)
         .bind(
@@ -182,6 +182,7 @@ pub async fn copy_database(
             row.try_get::<i64, _>("created_at")
                 .map_err(|e| e.to_string())?,
         )
+        .bind(row.try_get::<String, _>("library").map_err(|e| e.to_string())?)
         .execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
@@ -438,8 +439,8 @@ pub async fn copy_database(
         sqlx::query(
             "INSERT INTO uploads(id,owner_id,kind,filename,title,media_type,size_bytes,
                storage_key,width,height,visibility,expires_at,created_at,updated_at,
-               revision,request_key,fingerprint)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)",
+               revision,request_key,fingerprint,folder_id)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)",
         )
         .bind(row.try_get::<String, _>("id").map_err(|e| e.to_string())?)
         .bind(
@@ -504,6 +505,10 @@ pub async fn copy_database(
         )
         .bind(
             row.try_get::<Option<String>, _>("fingerprint")
+                .map_err(|e| e.to_string())?,
+        )
+        .bind(
+            row.try_get::<Option<i64>, _>("folder_id")
                 .map_err(|e| e.to_string())?,
         )
         .execute(&mut *tx)

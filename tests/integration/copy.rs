@@ -76,10 +76,11 @@ pub(super) async fn database_copy_contract(postgres_url: &str, data_dir: &Path) 
     .execute(source.pool())
     .await
     .unwrap();
+    sqlx::query("INSERT INTO folders(id,owner_id,name,name_key,created_at,library) VALUES(81,42,'Copied folder','copied folder',1,'upload')").execute(source.pool()).await.unwrap();
     let originals = source_dir.join("uploads/originals");
     std::fs::create_dir_all(&originals).unwrap();
     std::fs::write(originals.join("abcdeabcdeabcdeabcdeabcdeabcdeab"), b"test").unwrap();
-    sqlx::query("INSERT INTO uploads(id,owner_id,kind,filename,title,media_type,size_bytes,storage_key,visibility,created_at,updated_at) VALUES ('example',42,'file','example.txt','','application/octet-stream',4,'abcdeabcdeabcdeabcdeabcdeabcdeab','private',1,1)").execute(source.pool()).await.unwrap();
+    sqlx::query("INSERT INTO uploads(id,owner_id,folder_id,kind,filename,title,media_type,size_bytes,storage_key,visibility,created_at,updated_at) VALUES ('example',42,81,'file','example.txt','','application/octet-stream',4,'abcdeabcdeabcdeabcdeabcdeabcdeab','private',1,1)").execute(source.pool()).await.unwrap();
     sqlx::query("INSERT INTO audit_events(actor_user_id,actor_username,actor_api_key_id,action,target_type,created_at,actor_key_name,method,client_ip,affected_user_id,group_id)
     VALUES(42,'copied-user',62,'user.bulk_action','user',1,'copied key','api_key','192.0.2.1',42,'batch')")
         .execute(source.pool()).await.unwrap();
@@ -123,7 +124,15 @@ pub(super) async fn database_copy_contract(postgres_url: &str, data_dir: &Path) 
                 .fetch_one(destination.pool())
                 .await
                 .unwrap();
-        assert_eq!(count, if table == "pastes" { 2 } else { 1 }, "{table}");
+        assert_eq!(
+            count,
+            if matches!(table, "pastes" | "folders") {
+                2
+            } else {
+                1
+            },
+            "{table}"
+        );
     }
     let rich_document: String =
         sqlx::query_scalar("SELECT content FROM pastes WHERE id='copied-rich'")
@@ -178,7 +187,14 @@ pub(super) async fn database_copy_contract(postgres_url: &str, data_dir: &Path) 
     .fetch_one(destination.pool())
     .await
     .unwrap();
-    assert!(next_folder > 80);
+    assert!(next_folder > 81);
+    let library: String = sqlx::query_scalar(
+        "SELECT f.library FROM uploads u JOIN folders f ON f.id=u.folder_id WHERE u.id='example'",
+    )
+    .fetch_one(destination.pool())
+    .await
+    .unwrap();
+    assert_eq!(library, "upload");
     let next_paste: String = sqlx::query_scalar(
         "INSERT INTO pastes(id,title,content,content_kind,language,visibility,created_at,read_count,read_limit)
          VALUES('after-copy','','','text','plaintext','public',1,0,NULL) RETURNING id",

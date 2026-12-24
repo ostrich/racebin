@@ -43,7 +43,7 @@ pub(crate) async fn list_folders(
         Ok(value) => value,
         Err(response) => return response,
     };
-    match services.list_folders(&value).await {
+    match services.storage.paste_folders().list(&value).await {
         Ok(folders) => HttpResponse::Ok().json(contract::FolderOverviewResource::from(folders)),
         Err(value) => domain_error(value),
     }
@@ -76,7 +76,12 @@ pub(crate) async fn create_folder(
         Ok(value) => value,
         Err(response) => return response,
     };
-    match services.create_folder(&value, &body.name).await {
+    match services
+        .storage
+        .paste_folders()
+        .create(&value, &body.name)
+        .await
+    {
         Ok(folder) => HttpResponse::Created().json(contract::FolderResource::from(folder)),
         Err(value) => domain_error(value),
     }
@@ -112,7 +117,12 @@ pub(crate) async fn rename_folder(
         Ok(value) => value,
         Err(response) => return response,
     };
-    match services.rename_folder(&value, *folder_id, &body.name).await {
+    match services
+        .storage
+        .paste_folders()
+        .rename(&value, *folder_id, &body.name)
+        .await
+    {
         Ok(Some(folder)) => HttpResponse::Ok().json(contract::FolderResource::from(folder)),
         Ok(None) => error(StatusCode::NOT_FOUND, "not_found", "Folder not found"),
         Err(value) => domain_error(value),
@@ -145,7 +155,12 @@ pub(crate) async fn delete_folder(
         Ok(value) => value,
         Err(response) => return response,
     };
-    match services.delete_folder(&value, *folder_id).await {
+    match services
+        .storage
+        .paste_folders()
+        .delete(&value, *folder_id)
+        .await
+    {
         Ok(Some(revisions)) => HttpResponse::Ok().json(revision_response(revisions)),
         Ok(None) => error(StatusCode::NOT_FOUND, "not_found", "Folder not found"),
         Err(value) => domain_error(value),
@@ -180,7 +195,9 @@ pub(crate) async fn move_pastes(
         Err(response) => return response,
     };
     match services
-        .move_pastes(&value, &body.ids, body.folder_id)
+        .storage
+        .paste_folders()
+        .move_items(&value, &body.ids, body.folder_id)
         .await
     {
         Ok(revisions) => HttpResponse::Ok().json(revision_response(revisions)),

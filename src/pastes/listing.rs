@@ -56,9 +56,10 @@ impl PasteService {
         if let Some(folder_id) = query.folder_id {
             let owner = user_id
                 .ok_or_else(|| DomainError::validation("Folder filters require an owner"))?;
-            if self.folder_by_id(owner, folder_id).await?.is_none() {
-                return Err(DomainError::not_found("Folder not found"));
-            }
+            self.storage
+                .paste_folders()
+                .validate(owner, Some(folder_id))
+                .await?;
         }
         let folder_id = query.folder_id;
         let unfiled = query.unfiled.map(i64::from);

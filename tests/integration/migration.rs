@@ -262,3 +262,38 @@ async fn audit_migration_fills_missing_labels_without_replacing_snapshots() {
     assert_eq!(history.items[1].target_label.as_deref(), Some("reader"));
     assert_eq!(history.items[1].affected_user_id, Some(2));
 }
+
+#[actix_web::test]
+async fn upload_folder_migration_preserves_existing_libraries() {
+    let db = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+    for migration in SQLITE_MIGRATIONS_BEFORE_PENDING_PASTES
+        .iter()
+        .copied()
+        .chain([
+            include_str!("../../migrations/sqlite/0017_pending_pastes.sql"),
+            include_str!("../../migrations/sqlite/0018_hosting.sql"),
+            include_str!("../../migrations/sqlite/0019_uploads.sql"),
+            include_str!("../../migrations/sqlite/0020_session_clients.sql"),
+            include_str!("../../migrations/sqlite/0021_audit_context.sql"),
+        ])
+    {
+        sqlx::raw_sql(migration).execute(&db).await.unwrap();
+    }
+    sqlx::raw_sql("INSERT INTO users(id,username,password_hash,role,created_at) VALUES (1,'reader','hash','user',1);
+        INSERT INTO folders(owner_id,name,name_key,created_at) VALUES(1,'Art','art',1);
+        INSERT INTO uploads(id,owner_id,kind,filename,title,media_type,size_bytes,storage_key,visibility,created_at,updated_at)
+        VALUES ('sample',1,'file','sample.txt','','application/octet-stream',1,'key','unlisted',1,1);")
+        .execute(&db).await.unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../migrations/sqlite/0022_upload_folders.sql"
+    ))
+    .execute(&db)
+    .await
+    .unwrap();
+    let state: (String, Option<i64>) =
+        sqlx::query_as("SELECT f.library,u.folder_id FROM folders f CROSS JOIN uploads u")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(state, ("paste".into(), None));
+}

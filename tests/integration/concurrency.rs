@@ -132,7 +132,16 @@ pub(super) async fn concurrency_contract(repo: Database) {
         .unwrap();
     assert!(!next.replayed);
     assert_eq!(next.paste.read_count, 2);
-    assert_eq!(services.list_folders(&admin).await.unwrap().total_count, 1);
+    assert_eq!(
+        services
+            .storage
+            .paste_folders()
+            .list(&admin)
+            .await
+            .unwrap()
+            .total_count,
+        1
+    );
 
     let invitation = accounts::create_invitation(&repo, 10, None).await.unwrap();
     let (left, right) = futures::join!(

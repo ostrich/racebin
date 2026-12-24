@@ -7,6 +7,7 @@ mod cli;
 mod crypto;
 pub mod database;
 pub mod domain_error;
+pub mod folders;
 pub mod http;
 pub mod instance;
 mod languages;
