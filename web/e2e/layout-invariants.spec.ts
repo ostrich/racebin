@@ -108,7 +108,7 @@ test("workspace sections share a common content edge", async ({ page }) => {
     return [
       bounds(".page-heading"),
       bounds(".paste-filter-form"),
-      bounds(".paste-selection-bar"),
+      bounds(".library-selection-bar"),
       bounds(".paste-list")
     ];
   });
@@ -540,7 +540,7 @@ test("editable and read-only code share the same typography", async ({ page }) =
 
 test("segmented controls retain standard and intrinsic compact sizes", async ({ page }) => {
   await page.goto("/pastes");
-  const standard = page.locator(".paste-view-switch");
+  const standard = page.locator(".library-view-switch");
   await expect(standard).toBeVisible();
   await expect(standard).toHaveCSS("height", "40px");
 

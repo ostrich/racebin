@@ -4,6 +4,7 @@
   import Icon from "./Icon.svelte";
 
   let {
+    library,
     overview,
     mode,
     label,
@@ -15,6 +16,7 @@
     onrename,
     ondelete
   }: {
+    library: "pastes" | "uploads";
     overview: FolderOverview;
     mode: "browse" | "move";
     label: string;
@@ -68,7 +70,7 @@
     class="anchored-popover folder-picker-popover"
     id={popoverId}
     role="dialog"
-    aria-label={mode === "browse" ? "Browse folders" : "Move selected pastes"}
+    aria-label={mode === "browse" ? "Browse folders" : `Move selected ${library}`}
   >
     <label class="folder-picker-search">
       <span class="visually-hidden">Filter folders</span>
@@ -82,7 +84,7 @@
           type="button"
           onclick={() => choose(null)}
         >
-          <span>My pastes</span><small>{overview.total_count}</small>
+          <span>My {library}</span><small>{overview.total_count}</small>
         </button>
       {/if}
       <button
@@ -101,7 +103,7 @@
             type="button"
             onclick={() => choose(folder.id)}
           >
-            <span>{folder.name}</span><small>{folder.paste_count}</small>
+            <span>{folder.name}</span><small>{folder.item_count}</small>
           </button>
           {#if mode === "browse"}
             <button

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FolderSelect from "../components/FolderSelect.svelte";
   import { onDestroy, onMount, tick } from "svelte";
   import {
     convertPaste,
@@ -569,13 +570,7 @@
         >
         <LanguagePicker bind:value={language} disabled={contentKind !== "text"} />
         {#if canOrganize}
-          <label class="field folder-field"
-            ><span>Folder</span><select bind:value={folderId}>
-              <option value="">Uncategorized</option>
-              {#each folders as folder}<option value={String(folder.id)}>{folder.name}</option
-                >{/each}
-            </select></label
-          >
+          <FolderSelect {folders} bind:value={folderId} />
         {/if}
         <label class="field visibility-field"
           ><span>Visibility</span><select bind:value={visibility}>

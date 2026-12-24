@@ -310,9 +310,21 @@ async fn folder_contract(db: &Database, auth: &(&'static str, String), image: &V
             .status(),
         403
     );
-    let paste_id:i64=sqlx::query_scalar("INSERT INTO folders(owner_id,name,name_key,created_at) VALUES(9898,'Examples','examples',1) RETURNING id").fetch_one(db.pool()).await.unwrap();
+    let paste_id: i64 = sqlx::query_scalar(
+        "INSERT INTO folders(owner_id,name,name_key,created_at)
+         VALUES(9898,'Examples','examples',1) RETURNING id",
+    )
+    .fetch_one(db.pool())
+    .await
+    .unwrap();
     insert_user(db, 9899, "another-uploader", "user").await;
-    let foreign:i64=sqlx::query_scalar("INSERT INTO folders(owner_id,name,name_key,created_at,library) VALUES(9899,'Other','other',1,'upload') RETURNING id").fetch_one(db.pool()).await.unwrap();
+    let foreign: i64 = sqlx::query_scalar(
+        "INSERT INTO folders(owner_id,name,name_key,created_at,library)
+         VALUES(9899,'Other','other',1,'upload') RETURNING id",
+    )
+    .fetch_one(db.pool())
+    .await
+    .unwrap();
     sqlx::query("UPDATE users SET file_hosting=1 WHERE id=9898")
         .execute(db.pool())
         .await

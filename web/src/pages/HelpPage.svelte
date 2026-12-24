@@ -235,6 +235,11 @@
           metadata.
         </p>
         <p>
+          Upload folders are private and separate from paste folders. You can move images and files
+          together. Moving uploads never changes their links. Deleting a folder leaves its uploads
+          in Uncategorized.
+        </p>
+        <p>
           For custom uploaders such as ShareX or Plasma Share Uploader, use a key with <code
             >upload:write</code
           >. POST multipart data to <code>{apiBase}/uploads</code> with a binary <code>file</code>

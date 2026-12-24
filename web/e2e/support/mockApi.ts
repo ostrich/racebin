@@ -260,6 +260,12 @@ export async function mockApi(
       });
     }
     if (url.pathname === "/api/v1/languages") return json(route, languages);
+    if (url.pathname === "/api/v1/upload-folders")
+      return json(route, {
+        items: [{ id: 5, name: "Artwork", created_at: createdAt, upload_count: 1 }],
+        total_count: 2,
+        unfiled_count: 1
+      });
     if (url.pathname === "/api/v1/folders") {
       if (route.request().method() === "POST") {
         const body = route.request().postDataJSON() as { name: string };

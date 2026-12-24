@@ -240,7 +240,7 @@ test("bulk controls retain their geometry as selection changes", async ({ page }
   await page.goto("/pastes");
 
   const geometry = () =>
-    page.locator(".paste-selection-bar").evaluate((element) => {
+    page.locator(".library-selection-bar").evaluate((element) => {
       const bounds = (selector: string) => {
         const rect = element.querySelector(selector)!.getBoundingClientRect();
         return {
@@ -252,11 +252,13 @@ test("bulk controls retain their geometry as selection changes", async ({ page }
         };
       };
       return {
-        browse: bounds(".paste-folder-controls .folder-picker:first-child .folder-picker-trigger"),
-        view: bounds(".paste-view-switch"),
+        browse: bounds(
+          ".library-folder-controls .folder-picker:first-child .folder-picker-trigger"
+        ),
+        view: bounds(".library-view-switch"),
         count: bounds(".result-count"),
-        move: bounds(".paste-folder-controls .folder-picker:last-child .folder-picker-trigger"),
-        selectAll: bounds(".select-all-pastes")
+        move: bounds(".library-folder-controls .folder-picker:last-child .folder-picker-trigger"),
+        selectAll: bounds(".library-select-all")
       };
     });
   const empty = await geometry();

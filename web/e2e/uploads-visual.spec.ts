@@ -7,6 +7,7 @@ import { waitForStableDocumentLayout } from "./support/layout";
 const png = readFileSync(new URL("../public/assets/apple-touch-icon.png", import.meta.url));
 const image: Upload = {
   id: "logo",
+  folder_id: 5,
   kind: "image",
   title: "Project logo",
   filename: "logo.png",
@@ -30,6 +31,7 @@ const image: Upload = {
 const file: Upload = {
   ...image,
   id: "notes",
+  folder_id: null,
   kind: "file",
   filename: "release-notes.txt",
   title: "",
@@ -112,6 +114,10 @@ test.describe("hosted uploads", { tag: "@visual" }, () => {
       await expect(page.locator(".tiles .upload-card")).toHaveCount(2);
       // Full-page stitching puts the pinned mobile navigation across the first card.
       await capture(page, "uploads-grid-" + device, !mobile);
+      await page.locator(".library-folder-controls .folder-picker-trigger").first().click();
+      await expect(page.getByRole("button", { name: /Artwork 1/ })).toBeVisible();
+      await capture(page, "upload-folders-" + device, false);
+      await page.keyboard.press("Escape");
       if (mobile) {
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
         await capture(page, "uploads-grid-mobile-scrolled", false);

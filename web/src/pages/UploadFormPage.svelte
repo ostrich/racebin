@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import UploadFolderField from "../components/UploadFolderField.svelte";
+  import { untrack, onDestroy } from "svelte";
   import { createUpload, type Upload } from "../api";
   import { appState } from "../app/state";
   import { refreshSession } from "../app/session";
@@ -26,6 +27,7 @@
     controller?: AbortController;
     fields?: Record<string, string>;
   };
+  let folderId = $state(untrack(() => query.get("folder_id") ?? ""));
   let entries = $state<Entry[]>([]);
   let results = $derived(entries.flatMap((e) => (e.result ? [e.result] : [])));
   let visibility = $state("unlisted"),
@@ -108,6 +110,7 @@
       entry.fields ??= {
         kind: image ? "image" : "file",
         title: entry.title,
+        ...(folderId ? { folder_id: folderId } : {}),
         visibility,
         ...(expiresAt ? { expires_at: new Date(expiresAt).toISOString() } : {})
       };
@@ -131,7 +134,9 @@
 <section class="page-layout">
   <div class="page-heading">
     <h1>Upload {image ? "images" : "files"}</h1>
-    <Link href="/uploads">My uploads</Link>
+    <Link href={folderId ? "/uploads?folder_id=" + encodeURIComponent(folderId) : "/uploads"}
+      >My uploads</Link
+    >
   </div>
   {#if allowed && hosting}
     <form
@@ -179,6 +184,7 @@
               ></select
             ></label
           >
+          <UploadFolderField bind:value={folderId} />
           <ExpirationFields bind:expirationMode bind:expiresAt />
         </fieldset>
         <p class="muted">

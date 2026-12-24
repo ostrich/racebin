@@ -1,4 +1,6 @@
 <script lang="ts">
+  import UploadFolderField from "../components/UploadFolderField.svelte";
+  import { appState } from "../app/state";
   import { getUpload, updateUpload, deleteUpload, type Upload } from "../api";
   import { createPageLoader } from "../app/pageLoader";
   import { confirmAction } from "../app/confirmations";
@@ -15,6 +17,9 @@
     busy = $state(false),
     editing = $state(false),
     zoom = $state(false);
+  let folderId = $state("");
+  let originalFolder = $derived(String(item?.folder_id ?? ""));
+  let owner = $derived($appState.session.user?.id === item?.owner_id);
   let title = $state(""),
     visibility = $state(""),
     expirationMode = $state<ExpirationMode>("never"),
@@ -32,10 +37,14 @@
   useDirtyForm(
     () =>
       editing &&
-      (title !== item?.title || visibility !== item.visibility || expiresAt !== originalTime)
+      (folderId !== originalFolder ||
+        title !== item?.title ||
+        visibility !== item.visibility ||
+        expiresAt !== originalTime)
   );
   function edit() {
     if (!item) return;
+    folderId = originalFolder;
     title = item.title;
     visibility = item.visibility;
     expiresAt = originalTime;
@@ -49,6 +58,9 @@
       item = await updateUpload(item, {
         title,
         visibility,
+        ...(owner && folderId !== originalFolder
+          ? { folder_id: folderId ? Number(folderId) : null }
+          : {}),
         ...(expiresAt === originalTime
           ? {}
           : { expires_at: expiresAt ? new Date(expiresAt).toISOString() : null })
@@ -113,6 +125,7 @@
               ></select
             ></label
           >
+          {#if owner}<UploadFolderField bind:value={folderId} />{/if}
           <ExpirationFields bind:expirationMode bind:expiresAt />
         </div>
         <div class="actions">

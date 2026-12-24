@@ -82,7 +82,7 @@ export type Folder = {
   id: number;
   name: string;
   created_at: number;
-  paste_count: number;
+  item_count: number;
 };
 
 export type FolderOverview = {

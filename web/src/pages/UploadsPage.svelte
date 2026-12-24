@@ -1,6 +1,10 @@
 <script lang="ts">
+  import { libraryLocation } from "../app/library";
   import { selectRange, countBatchFailures } from "../app/selection";
-  import { getUploads, deleteUpload } from "../api";
+  import LibraryToolbar from "../components/LibraryToolbar.svelte";
+  import type { FolderOverview } from "../types";
+  import { loadQuery } from "../app/queryCache";
+  import { getUploads, deleteUpload, listUploadFolders } from "../api";
   import { appState } from "../app/state";
   import { refreshSession } from "../app/session";
   import { correctPage } from "../app/pagination";
@@ -20,6 +24,10 @@
   let { query, admin }: { query: URLSearchParams; admin: boolean } = $props();
   let hosting = $derived($appState.session.user ? $appState.session.hosting : undefined);
   let path = $derived(admin ? "/admin/uploads" : "/uploads");
+  let folders = $state<FolderOverview>();
+  let appliedQuery = $state(new URLSearchParams());
+  let location = $derived(libraryLocation("uploads", appliedQuery, folders));
+  let folderParam = $derived(location.id ? "&folder_id=" + location.id : "");
   let data = $state<Awaited<ReturnType<typeof getUploads>>>(),
     error = $state(""),
     busy = $state(false);
@@ -35,19 +43,34 @@
     selected = new Set();
     anchor = undefined;
     error = "";
-    return loader.load(() => getUploads(params, all), {
-      success: (result) => {
-        if (!correctPage(result.pagination, params)) data = result;
-      },
-      failure: (e) => {
-        data = undefined;
-        error = e instanceof Error ? e.message : "Unable to load uploads";
+    return loader.load(
+      () =>
+        Promise.all([
+          getUploads(params, all),
+          all ? undefined : loadQuery("/upload-folders", listUploadFolders)
+        ]),
+      {
+        success: ([result, overview]) => {
+          if (correctPage(result.pagination, params)) return;
+          data = result;
+          folders = overview;
+          appliedQuery = params;
+        },
+        failure: (e) => {
+          data = undefined;
+          error = e instanceof Error ? e.message : "Unable to load uploads";
+        }
       }
-    });
+    );
   });
   function apply(event: SubmitEvent) {
     const fields = new FormData(event.currentTarget as HTMLFormElement);
     const params = new URLSearchParams();
+    if (!admin)
+      for (const key of ["folder_id", "unfiled"]) {
+        const current = query.get(key);
+        if (current) params.set(key, current);
+      }
     for (const [name, value] of fields) {
       if (!value) continue;
       params.set(
@@ -92,19 +115,45 @@
     const date = query.get(key);
     return date ? new Date(date).toLocaleDateString("sv-SE") : "";
   }
+  function selectAll(checked: boolean) {
+    selected = new Set(checked ? data?.items.map((i) => i.id) : []);
+    anchor = undefined;
+  }
 </script>
+
+{#snippet viewSwitch()}
+  <select
+    class="library-view-switch"
+    aria-label="View"
+    value={admin ? adminView : $uploadView}
+    onchange={(e) =>
+      admin
+        ? (adminView = e.currentTarget.value)
+        : setUploadView(e.currentTarget.value === "list" ? "list" : "grid")}
+    ><option value="grid">Grid</option><option value="list">List</option></select
+  >
+{/snippet}
+{#snippet deleteButton()}
+  {#if chosen.length}<button
+      class="button danger"
+      disabled={busy || chosen.some((i) => !i.can_delete)}
+      onclick={remove}>Delete ({chosen.length})</button
+    >{/if}
+{/snippet}
 
 {#if admin}<AdminLayout title="All uploads">{@render library()}</AdminLayout>{:else}<section
     class="page-layout"
   >
     <div class="page-heading">
-      <h1>My uploads</h1>
+      <h1>{location.label}</h1>
       {#if !admin}<div class="actions">
-          {#if hosting?.image_hosting}<Link class="button" href="/uploads/new?kind=image"
-              >Upload images</Link
+          {#if hosting?.image_hosting}<Link
+              class="button"
+              href={"/uploads/new?kind=image" + folderParam}>Upload images</Link
             >{/if}
-          {#if hosting?.file_hosting}<Link class="button" href="/uploads/new?kind=file"
-              >Upload files</Link
+          {#if hosting?.file_hosting}<Link
+              class="button"
+              href={"/uploads/new?kind=file" + folderParam}>Upload files</Link
             >{/if}
         </div>{/if}
     </div>
@@ -188,7 +237,13 @@
             ></label
           >
           <button class="button primary">Apply</button>
-          <Link href={path}>Clear</Link>
+          <Link
+            href={location.id
+              ? path + "?folder_id=" + location.id
+              : location.unfiled
+                ? path + "?unfiled=true"
+                : path}>Clear</Link
+          >
         </div>
         <details
           open={[
@@ -256,39 +311,41 @@
       </form>
     {/key}{/if}
   {#if error}<p role="alert">{error}</p>{:else if data}
-    <div class="upload-line">
-      <span
-        >{data.pagination.total_items} uploads{#if !admin && hosting}
-          · {formatByteSize(hosting.upload_bytes)} of {formatByteSize(hosting.upload_quota_bytes)} used{/if}</span
-      >
-      <label class="check"
-        ><input
-          type="checkbox"
-          disabled={!data.items.length}
-          indeterminate={chosen.length > 0 && chosen.length < data.items.length}
-          checked={!!data.items.length && chosen.length === data.items.length}
-          onchange={(e) => {
-            selected = new Set(e.currentTarget.checked ? data?.items.map((i) => i.id) : []);
-            anchor = undefined;
-          }}
-        /> Select all on page</label
-      >
-      <select
-        aria-label="View"
-        value={admin ? adminView : $uploadView}
-        onchange={(e) =>
-          admin
-            ? (adminView = e.currentTarget.value)
-            : setUploadView(e.currentTarget.value === "list" ? "list" : "grid")}
-        ><option value="grid">Grid</option><option value="list">List</option></select
-      >
-      {#if chosen.length}<button
-          class="button danger"
-          disabled={busy || chosen.some((i) => !i.can_delete)}
-          onclick={remove}>Delete ({chosen.length})</button
-        >{/if}
-    </div>
-    {#if chosen.length}<UploadLinks items={chosen} />{/if}
+    {#if !admin && folders}
+      <LibraryToolbar
+        library="uploads"
+        {folders}
+        query={appliedQuery}
+        {selected}
+        itemCount={data.items.length}
+        total={data.pagination.total_items}
+        {selectAll}
+        reload={() => reload++}
+        view={viewSwitch}
+        disabled={busy}
+      />
+    {:else}
+      <div class="upload-line">
+        <span>{data.pagination.total_items} uploads</span>
+        <label class="check"
+          ><input
+            type="checkbox"
+            disabled={!data.items.length}
+            indeterminate={chosen.length > 0 && chosen.length < data.items.length}
+            checked={!!data.items.length && chosen.length === data.items.length}
+            onchange={(e) => selectAll(e.currentTarget.checked)}
+          /> Select all on page</label
+        >
+        {@render viewSwitch()}
+        {@render deleteButton()}
+      </div>
+    {/if}
+    {#if chosen.length}
+      <div class="upload-line">
+        <UploadLinks items={chosen} />
+        {#if !admin}{@render deleteButton()}{/if}
+      </div>
+    {/if}
     <div
       class="upload-library"
       class:tiles={(admin ? adminView : $uploadView) === "grid"}
@@ -322,6 +379,9 @@
         </article>
       {:else}<p>No uploads found.</p>{/each}
     </div>
-    <Pagination page={{ ...data.pagination, items: data.items }} params={query} />
+    <Pagination page={{ ...data.pagination, items: data.items }} params={appliedQuery} />
+    {#if !admin && hosting}<p class="muted">
+        {formatByteSize(hosting.upload_bytes)} of {formatByteSize(hosting.upload_quota_bytes)} used
+      </p>{/if}
   {/if}
 {/snippet}

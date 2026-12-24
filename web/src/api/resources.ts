@@ -199,6 +199,40 @@ export const movePastes = (input: Schema["MovePastesInput"]) =>
     (value) => value
   );
 
+export const listUploadFolders = () =>
+  mapped(
+    transport<Schema["UploadFolderOverviewResource"]>("/upload-folders"),
+    folderOverviewFromWire
+  );
+
+export const createUploadFolder = (name: string) =>
+  mapped(
+    transport<Schema["UploadFolderResource"]>("/upload-folders", {
+      method: "POST",
+      json: { name } satisfies Schema["FolderInput"]
+    }),
+    folderFromWire
+  );
+
+export const renameUploadFolder = (folderId: number, name: string) =>
+  mapped(
+    transport<Schema["UploadFolderResource"]>(`/upload-folders/${id(folderId)}`, {
+      method: "PATCH",
+      json: { name } satisfies Schema["FolderInput"]
+    }),
+    folderFromWire
+  );
+
+export const deleteUploadFolder = async (folderId: number) =>
+  (
+    await transport<Schema["UploadRevisionResponse"]>(`/upload-folders/${id(folderId)}`, {
+      method: "DELETE"
+    })
+  ).data;
+
+export const moveUploads = async (json: Schema["MoveUploadsInput"]) =>
+  (await transport<Schema["UploadRevisionResponse"]>("/uploads", { method: "PATCH", json })).data;
+
 export const listApiKeys = (query = new URLSearchParams()) =>
   mapped(transport<Schema["ApiKeyPage"]>(`/account/api-keys?${query}`), apiKeyPageFromWire);
 export const createApiKey = (input: KeyInput) =>

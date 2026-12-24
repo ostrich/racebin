@@ -76,11 +76,25 @@ pub(super) async fn database_copy_contract(postgres_url: &str, data_dir: &Path) 
     .execute(source.pool())
     .await
     .unwrap();
-    sqlx::query("INSERT INTO folders(id,owner_id,name,name_key,created_at,library) VALUES(81,42,'Copied folder','copied folder',1,'upload')").execute(source.pool()).await.unwrap();
+    sqlx::query(
+        "INSERT INTO folders(id,owner_id,name,name_key,created_at,library)
+         VALUES(81,42,'Copied folder','copied folder',1,'upload')",
+    )
+    .execute(source.pool())
+    .await
+    .unwrap();
     let originals = source_dir.join("uploads/originals");
     std::fs::create_dir_all(&originals).unwrap();
     std::fs::write(originals.join("abcdeabcdeabcdeabcdeabcdeabcdeab"), b"test").unwrap();
-    sqlx::query("INSERT INTO uploads(id,owner_id,folder_id,kind,filename,title,media_type,size_bytes,storage_key,visibility,created_at,updated_at) VALUES ('example',42,81,'file','example.txt','','application/octet-stream',4,'abcdeabcdeabcdeabcdeabcdeabcdeab','private',1,1)").execute(source.pool()).await.unwrap();
+    sqlx::query(
+        "INSERT INTO uploads(id,owner_id,folder_id,kind,filename,title,media_type,size_bytes,
+                             storage_key,visibility,created_at,updated_at)
+         VALUES ('example',42,81,'file','example.txt','','application/octet-stream',4,
+                 'abcdeabcdeabcdeabcdeabcdeabcdeab','private',1,1)",
+    )
+    .execute(source.pool())
+    .await
+    .unwrap();
     sqlx::query("INSERT INTO audit_events(actor_user_id,actor_username,actor_api_key_id,action,target_type,created_at,actor_key_name,method,client_ip,affected_user_id,group_id)
     VALUES(42,'copied-user',62,'user.bulk_action','user',1,'copied key','api_key','192.0.2.1',42,'batch')")
         .execute(source.pool()).await.unwrap();

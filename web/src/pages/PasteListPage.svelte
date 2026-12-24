@@ -1,26 +1,18 @@
 <script lang="ts">
-  import {
-    createFolder as createFolderRequest,
-    deleteFolder as deleteFolderRequest,
-    listFolders,
-    movePastes,
-    renameFolder as renameFolderRequest
-  } from "../api";
-  import TextInputDialog from "../components/TextInputDialog.svelte";
-  import FolderPicker from "../components/FolderPicker.svelte";
+  import { libraryLocation } from "../app/library";
+  import { listFolders } from "../api";
+  import LibraryToolbar from "../components/LibraryToolbar.svelte";
   import Icon from "../components/Icon.svelte";
   import Link from "../components/Link.svelte";
   import Pagination from "../components/Pagination.svelte";
   import PasteFilters from "../components/PasteFilters.svelte";
   import PasteRows from "../components/PasteRows.svelte";
-  import { confirmAction } from "../app/confirmations";
   import { showNotice } from "../app/notices";
   import { selectRange } from "../app/selection";
   import { correctPage } from "../app/pagination";
   import { createPageLoader } from "../app/pageLoader";
   import { pasteQuery } from "../app/pasteQuery";
   import { cachedQuery, loadQuery } from "../app/queryCache";
-  import { navigate } from "../navigation";
   import type { FolderOverview, Page, Paste } from "../types";
   import { setPasteListView, uiPreferences } from "../app/uiPreferences";
 
@@ -45,20 +37,10 @@
   let reloadToken = $state(0);
   let selected = $state(new Set<string>());
   let anchor: string | undefined;
-  let folderNameDialog: TextInputDialog;
-  let currentFolderId = $derived(
-    appliedQuery.get("folder_id") ? Number(appliedQuery.get("folder_id")) : null
-  );
-  let unfiled = $derived(appliedQuery.get("unfiled") === "true");
+
+  let location = $derived(libraryLocation("pastes", appliedQuery, folders));
   let folderNames = $derived(
     new Map((folders?.items ?? []).map((folder) => [folder.id, folder.name]))
-  );
-  let currentFolderName = $derived(
-    unfiled
-      ? "Uncategorized"
-      : currentFolderId
-        ? (folderNames.get(currentFolderId) ?? "Folder")
-        : "My pastes"
   );
   const pageLoader = createPageLoader();
 
@@ -116,90 +98,6 @@
     );
   });
 
-  async function createFolder(): Promise<void> {
-    const name = await folderNameDialog.ask({
-      title: "Create folder",
-      label: "Folder name",
-      maximumLength: 64,
-      submitLabel: "Create folder"
-    });
-    if (!name) return;
-    try {
-      const folder = await createFolderRequest(name);
-      await navigate(`/pastes?folder_id=${folder.id}`);
-    } catch (reason) {
-      showNotice(reason instanceof Error ? reason.message : "Unable to create folder", "error");
-    }
-  }
-
-  async function renameFolder(id: number, current: string): Promise<void> {
-    const name = await folderNameDialog.ask({
-      title: "Rename folder",
-      label: "Folder name",
-      value: current,
-      maximumLength: 64,
-      submitLabel: "Rename"
-    });
-    if (!name || name === current) return;
-    try {
-      await renameFolderRequest(id, name);
-      if (folders)
-        folders = {
-          ...folders,
-          items: folders.items.map((folder) => (folder.id === id ? { ...folder, name } : folder))
-        };
-    } catch (reason) {
-      showNotice(reason instanceof Error ? reason.message : "Unable to rename folder", "error");
-    }
-  }
-
-  async function deleteFolder(id: number, name: string): Promise<void> {
-    if (
-      !(await confirmAction({
-        title: `Delete “${name}”?`,
-        message: "The folder will be deleted and its pastes will move to Uncategorized.",
-        confirmLabel: "Delete folder",
-        dangerous: true
-      }))
-    )
-      return;
-    try {
-      await deleteFolderRequest(id);
-      if (currentFolderId === id) await navigate("/pastes?unfiled=true");
-      else reloadToken += 1;
-    } catch (reason) {
-      showNotice(reason instanceof Error ? reason.message : "Unable to delete folder", "error");
-    }
-  }
-
-  function folderUrl(id?: number, uncategorized = false): string {
-    const params = new URLSearchParams(appliedQuery);
-    params.delete("page");
-    params.delete("folder_id");
-    params.delete("unfiled");
-    if (id) params.set("folder_id", String(id));
-    if (uncategorized) params.set("unfiled", "true");
-    return `/pastes${params.size ? `?${params}` : ""}`;
-  }
-
-  function browseFolder(folderId: number | null, browseUnfiled: boolean): void {
-    void navigate(folderId ? folderUrl(folderId) : folderUrl(undefined, browseUnfiled));
-  }
-
-  async function moveSelected(folderId: number | null): Promise<void> {
-    if (!selected.size) return;
-    try {
-      await movePastes({
-        ids: [...selected],
-        folder_id: folderId
-      });
-      selected = new Set();
-      reloadToken += 1;
-    } catch (reason) {
-      showNotice(reason instanceof Error ? reason.message : "Unable to move pastes", "error");
-    }
-  }
-
   function pasteRemoved(paste: Paste) {
     if (page?.items.some((item) => item.id === paste.id)) {
       page = {
@@ -216,7 +114,7 @@
 </script>
 
 {#snippet viewSwitch()}<div
-    class="paste-view-switch segmented-control"
+    class="library-view-switch segmented-control"
     role="group"
     aria-label="Paste view"
   >
@@ -232,19 +130,17 @@
     >
   </div>{/snippet}
 
-<TextInputDialog bind:this={folderNameDialog} />
-
 <section class:paste-workspace={mine} aria-busy={loading}>
   <div class="paste-workspace-main">
     <div class="page-layout">
       <div class="page-heading">
         <div>
-          <h1>{mine ? currentFolderName : "Explore"}</h1>
+          <h1>{mine ? location.label : "Explore"}</h1>
         </div>
         {#if mine}<div class="page-heading-actions">
             <Link
               class="button primary"
-              href={`/pastes/new${currentFolderId ? `?folder_id=${currentFolderId}` : ""}`}
+              href={`/pastes/new${location.id ? `?folder_id=${location.id}` : ""}`}
               ><Icon name="plus" /> New paste</Link
             >
           </div>{/if}
@@ -253,48 +149,20 @@
     </div>
     {#if page}
       {#if mine && folders}
-        <div class="paste-selection-bar">
-          <div class="paste-folder-controls">
-            <FolderPicker
-              overview={folders}
-              mode="browse"
-              label={currentFolderName}
-              {currentFolderId}
-              {unfiled}
-              onselect={browseFolder}
-              oncreate={createFolder}
-              onrename={renameFolder}
-              ondelete={deleteFolder}
-            />
-            <FolderPicker
-              overview={folders}
-              mode="move"
-              label={selected.size ? `Move ${selected.size}` : "Move"}
-              disabled={!selected.size}
-              onselect={(folderId) => {
-                void moveSelected(folderId);
-              }}
-            />
-          </div>
-          {@render viewSwitch()}
-          <label class="select-all-pastes"
-            ><input
-              indeterminate={selected.size > 0 && selected.size < page.items.length}
-              type="checkbox"
-              disabled={!page.items.length}
-              checked={page.items.length > 0 && selected.size === page.items.length}
-              onchange={(event) => {
-                anchor = undefined;
-                selected = event.currentTarget.checked
-                  ? new Set(page?.items.map((item) => item.id))
-                  : new Set();
-              }}
-            /> Select all on page</label
-          >
-          <span class="result-count"
-            >{page.total_items} paste{page.total_items === 1 ? "" : "s"}</span
-          >
-        </div>
+        <LibraryToolbar
+          library="pastes"
+          {folders}
+          query={appliedQuery}
+          {selected}
+          itemCount={page.items.length}
+          total={page.total_items}
+          view={viewSwitch}
+          reload={() => reloadToken++}
+          selectAll={(checked) => {
+            anchor = undefined;
+            selected = new Set(checked ? page?.items.map((item) => item.id) : []);
+          }}
+        />
       {:else if !mine}
         <div class="paste-display-bar">
           <span class="result-count"

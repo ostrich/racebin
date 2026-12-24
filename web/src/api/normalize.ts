@@ -110,11 +110,20 @@ export function languagesFromWire(value: Schema["Language"][]): Language[] {
   return value.map((language) => ({ ...language }));
 }
 
-export function folderFromWire(value: Schema["FolderResource"]): Folder {
-  return { ...value, created_at: unixTimestamp(value.created_at) ?? 0 };
+export function folderFromWire(
+  value: Schema["FolderResource"] | Schema["UploadFolderResource"]
+): Folder {
+  return {
+    id: value.id,
+    name: value.name,
+    item_count: "paste_count" in value ? value.paste_count : value.upload_count,
+    created_at: unixTimestamp(value.created_at) ?? 0
+  };
 }
 
-export function folderOverviewFromWire(value: Schema["FolderOverviewResource"]): FolderOverview {
+export function folderOverviewFromWire(
+  value: Schema["FolderOverviewResource"] | Schema["UploadFolderOverviewResource"]
+): FolderOverview {
   return { ...value, items: value.items.map(folderFromWire) };
 }
 

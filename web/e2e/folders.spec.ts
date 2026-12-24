@@ -28,7 +28,7 @@ test("workspace boundaries align without reserving a folder sidebar", async ({ p
         right(".page-heading"),
         right(".paste-filter-form"),
         right(".paste-filter-toolbar"),
-        right(".paste-selection-bar"),
+        right(".library-selection-bar"),
         right(".paste-list")
       ],
       workspaceLeft: document.querySelector(".paste-workspace")!.getBoundingClientRect().left,

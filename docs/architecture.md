@@ -195,7 +195,8 @@ The Rust backend is divided by responsibility:
 | --- | --- | --- |
 | Process and composition | `src/main.rs`, `src/lib.rs`, `src/app.rs`, `src/args.rs` | Minimal executable entry point, reusable library boundary, configuration, server construction, and periodic cleanup |
 | HTTP transport | `src/http/` | Routing, request parsing, authentication extraction, status codes, cookies, uploads, downloads, and response serialization |
-| Paste domain | `src/pastes/` | Paste rules, visibility, ownership, validation, conversion, read limits, folders, attachments, search, and transactional operations |
+| Folders | `src/folders.rs` | Private paste and upload libraries, counts, folder management, and bulk moves |
+| Paste domain | `src/pastes/` | Paste rules, visibility, ownership, validation, conversion, read limits, attachments, search, and transactional operations |
 | Upload domain | `src/uploads/` | Hosting permissions, quota checks, image processing, ownership, listing, publication and reconciliation |
 | Accounts and credentials | `src/accounts/` | Users, passwords, sessions, invitations, API keys, scopes, administration, and throttling |
 | Instance operations | `src/instance/` | Audit records and runtime settings |
@@ -361,9 +362,11 @@ leaves their pastes intact with a null owner, while their sessions and
 user-owned API keys are removed. Deleting a paste removes its attachment
 metadata.
 
-Each owned paste may reference one folder. Folder identity is private to its
-owner and does not affect paste visibility or URLs. Deleting a folder clears
-the assignment rather than deleting its pastes.
+Each paste or hosted upload can belong to one private folder. A library
+discriminator separates paste folders from upload folders; images and files
+share the latter. Names and limits are independent per owner and library.
+Moving items or deleting a folder changes their revisions but never their
+visibility, URLs, or stored bytes. Folder deletion uncategorizes the items.
 
 ## Database abstraction
 
@@ -488,8 +491,8 @@ back/forward navigation restores the saved position without stealing focus.
 `App.svelte` is the frontend composition root. It bootstraps application state,
 provides the route access policy, and mounts the route outlet. Route identity
 normally excludes query parameters, so filter and pagination changes update an
-existing page rather than destroying it. The New Paste route deliberately
-includes its query in component identity because folder query changes describe
+existing page rather than destroying it. New Paste and New Upload deliberately
+include their queries in component identity because folder query changes describe
 a new form and a confirmed discard must reset the old draft. Route parameters
 that identify a different resource also create a new page instance. The home
 route's authenticated editor, plain login, and public landing variants are

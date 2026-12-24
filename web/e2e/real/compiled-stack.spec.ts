@@ -129,11 +129,27 @@ test("hosting grants, independent uploads and private links survive disabling cr
   await grant(true);
   try {
     await page.goto("/uploads");
+    const browse = page.locator(".library-folder-controls .folder-picker-trigger").first();
+    await browse.click();
+    await page.getByRole("button", { name: "New folder" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Folder name").fill("Project assets");
+    await dialog.getByRole("button", { name: "Create folder" }).click();
+    await expect(page.getByRole("heading", { name: "Project assets" })).toBeVisible();
+    const folderId = new URL(page.url()).searchParams.get("folder_id")!;
+    expect(folderId).toMatch(/^\d+$/);
+    await expect(page.locator("main").getByRole("link", { name: "Upload images" })).toHaveAttribute(
+      "href",
+      "/uploads/new?kind=image&folder_id=" + folderId
+    );
     await page.locator(".new-menu summary").click();
-    await page
-      .locator(".new-menu")
-      .getByRole("link", { name: "Upload files", exact: true })
-      .click();
+    await expect(
+      page.locator(".new-menu").getByRole("link", { name: "Upload files" })
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.locator("main").getByRole("link", { name: "Upload files", exact: true }).click();
+    const folder = page.getByRole("combobox", { name: "Folder", exact: true });
+    await expect(folder).toHaveValue(folderId);
     await page.getByLabel("Choose files").setInputFiles(
       ["one.txt", "two.txt"].map((name) => ({
         name,
@@ -151,6 +167,10 @@ test("hosting grants, independent uploads and private links survive disabling cr
         await request.get(urls[i]!.replace("/uploads/", "/api/v1/uploads/"))
       ).json();
       expect(meta.filename).toBe(name);
+      expect(meta).not.toHaveProperty("folder_id");
+      expect((await (await client.get("/api/v1/uploads/" + meta.id)).json()).folder_id).toBe(
+        Number(folderId)
+      );
       expect(await (await request.get(meta.direct_url)).text()).toBe(name);
     }
     await page.goto("/uploads/new?kind=image");
@@ -174,6 +194,14 @@ test("hosting grants, independent uploads and private links survive disabling cr
       .last()
       .click({ modifiers: ["Shift"] });
     await expect(page.getByRole("button", { name: "Copy all (3)" })).toBeVisible();
+    await page.getByRole("button", { name: "Move 3" }).click();
+    await page.getByRole("button", { name: "Project assets 2" }).click();
+    await expect(page.getByRole("button", { name: "Move", exact: true })).toBeDisabled();
+    await browse.click();
+    await page.getByRole("button", { name: "Project assets 3" }).click();
+    await expect(page.getByRole("heading", { name: "Project assets" })).toBeVisible();
+    await expect(page.locator(".upload-card")).toHaveCount(3);
+    expect((await (await request.get(direct)).body()).equals(png)).toBe(true);
     await page.getByLabel("View", { exact: true }).selectOption("list");
     await page.reload();
     await expect(page.getByLabel("View", { exact: true })).toHaveValue("list");
@@ -182,6 +210,8 @@ test("hosting grants, independent uploads and private links survive disabling cr
     await expect(page.getByRole("link", { name: "Upload images" })).toHaveCount(0);
     await page.getByRole("link", { name: /image.png/ }).click();
     await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(folder).toHaveValue(folderId);
+    await folder.selectOption("");
     await page.getByLabel("Visibility").selectOption("private");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Private links require sign-in.")).toBeVisible();
@@ -193,6 +223,9 @@ test("hosting grants, independent uploads and private links survive disabling cr
     );
   } finally {
     await grant(false);
+    const { items: folders } = await (await client.get("/api/v1/upload-folders")).json();
+    for (const item of folders)
+      await client.delete("/api/v1/upload-folders/" + item.id, { headers });
     const { items } = await (await client.get("/api/v1/uploads")).json();
     for (const item of items)
       await client.delete("/api/v1/uploads/" + item.id, {
