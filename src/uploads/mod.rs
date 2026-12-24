@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 pub struct Upload {
     pub id: String,
     pub owner_id: i64,
+    pub folder_id: Option<i64>,
     #[sqlx(default)]
     pub owner_username: Option<String>,
     pub filename: String,
@@ -33,6 +34,9 @@ pub struct Upload {
     pub revision: i64,
     fingerprint: Option<String>,
 }
+pub fn etag(id: &str, revision: i64) -> String {
+    format!("\"upload-{id}-{revision}\"")
+}
 impl Upload {
     pub fn can(&self, p: &Principal, scope: &str) -> bool {
         p.can("upload:manage")
@@ -40,7 +44,7 @@ impl Upload {
                 && (matches!(p, Principal::Session(_)) || p.can(scope)))
     }
     pub fn etag(&self) -> String {
-        format!("\"upload-{}-{}\"", self.id, self.revision)
+        etag(&self.id, self.revision)
     }
 }
 
@@ -124,6 +128,9 @@ pub async fn read(db: &Database, p: &Principal, id: &str) -> DomainResult<Upload
 }
 #[derive(serde::Serialize)]
 pub struct Metadata {
+    // Keep the fingerprint of existing unfiled requests stable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder_id: Option<i64>,
     pub title: String,
     pub visibility: String,
     pub expires_at: Option<i64>,
@@ -223,14 +230,15 @@ pub async fn create(
         }
     }
     meta.validate()?;
+    db.upload_folders().validate(owner, meta.folder_id).await?;
     let mime = preview
         .as_ref()
         .map_or("application/octet-stream", |x| x.mime);
     // Recheck the current quota and grants at publication, not just before streaming.
     let row = sqlx::query_as::<_, Upload>(
         "INSERT INTO uploads(id,owner_id,kind,filename,title,media_type,size_bytes,storage_key,
-            width,height,visibility,expires_at,created_at,updated_at,request_key,fingerprint)
-         SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14,$15 FROM users u
+            width,height,visibility,expires_at,created_at,updated_at,request_key,fingerprint,folder_id)
+         SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14,$15,$16 FROM users u
          WHERE u.id=$2 AND u.enabled=1 AND (($3='image' AND image_hosting=1) OR ($3='file' AND file_hosting=1))
          AND upload_quota_bytes >= $7 + COALESCE((SELECT SUM(size_bytes) FROM uploads WHERE owner_id=u.id),0) RETURNING *",
     )
@@ -249,6 +257,7 @@ pub async fn create(
     .bind(now)
     .bind(hash)
     .bind(fingerprint)
+    .bind(meta.folder_id)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| {
@@ -279,8 +288,19 @@ pub async fn update(
         return Err(missing());
     }
     meta.validate()?;
+    let _guard = db.lock_writes().await;
+    if meta.folder_id != row.folder_id {
+        if p.user_id() != Some(row.owner_id) {
+            return Err(DomainError::forbidden(
+                "Only the owner can organize uploads",
+            ));
+        }
+        db.upload_folders()
+            .validate(row.owner_id, meta.folder_id)
+            .await?;
+    }
     sqlx::query_as(
-        "UPDATE uploads SET title=$1,visibility=$2,expires_at=$3,updated_at=$4,revision=revision+1
+        "UPDATE uploads SET title=$1,visibility=$2,expires_at=$3,folder_id=$7,updated_at=$4,revision=revision+1
          WHERE id=$5 AND revision=$6 AND (expires_at IS NULL OR expires_at>$4) RETURNING *",
     )
     .bind(meta.title.trim())
@@ -289,6 +309,7 @@ pub async fn update(
     .bind(unix_timestamp())
     .bind(&row.id)
     .bind(row.revision)
+    .bind(meta.folder_id)
     .fetch_optional(db.pool())
     .await?
     .ok_or_else(|| DomainError::precondition("Upload changed"))

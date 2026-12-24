@@ -132,6 +132,25 @@ links containing the original name no longer work. Share pages and inline
 image URLs are unchanged. Explicit titles and embedded image metadata remain
 visible to recipients. Generic files retain their original download names.
 
+Standalone images and files share a private folder library, independent of
+paste folders. Use `GET /upload-folders` with `upload:list` for folders,
+per-folder `upload_count`, `total_count` and `unfiled_count` (excluding expired
+uploads). Use `POST /upload-folders` or `PATCH /upload-folders/{folder_id}`
+with `{"name":"Examples"}` to create or rename one. Folder mutations require
+the owner's session or a personal key with `upload:write`.
+
+- On creation, pass `folder_id` as a multipart field or binary request query
+  parameter. Omit it for Uncategorized. Identical retries retain the existing
+  upload even if it has since been moved.
+- Filter the owner's list by `folder_id` or `unfiled=true`, never both.
+  Only the owner can organize uploads. Folder assignments aren't shared.
+- Set `folder_id` on an individual PATCH to move an upload; null clears it.
+  To move 1–100 distinct uploads atomically, use `PATCH /uploads` with
+  `{"ids":["IMAGE_ID","FILE_ID"],"folder_id":12}`.
+- `DELETE /upload-folders/{folder_id}` leaves its uploads uncategorized.
+  Both bulk moves and folder deletion return `{uploads:[{id,etag}]}` with
+  replacement entity tags. Bytes, visibility and shared URLs don't change.
+
 - GET `/uploads` with `upload:list` lists your uploads, not other users'
   unlisted links. Use `kind=image` or `kind=file`, `q`, `sort`, and paging.
 - GET `/uploads/{id}` reads metadata. Private metadata, thumbnails and bytes
@@ -412,7 +431,7 @@ paste results and API-key results include `owner_username`, avoiding a second
 unbounded user-list request to label each row.
 
 Folders remain an intentionally small, non-paginated navigation collection.
-The per-user maximum is published as `max_folders_per_user` by
+The per-user maximum applies independently to each library and is published as `max_folders_per_user` by
 `GET /api/v1/capabilities`; creation returns `folder_limit` after that bound is
 reached.
 

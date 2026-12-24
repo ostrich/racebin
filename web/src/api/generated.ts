@@ -699,6 +699,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/upload-folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_upload_folders"];
+        put?: never;
+        post: operations["create_upload_folder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/upload-folders/{folder_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_upload_folder"];
+        options?: never;
+        head?: never;
+        patch: operations["rename_upload_folder"];
+        trace?: never;
+    };
     "/uploads": {
         parameters: {
             query?: never;
@@ -714,7 +746,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["move_uploads"];
         trace?: never;
     };
     "/uploads/{id}": {
@@ -732,7 +764,7 @@ export interface paths {
         delete: operations["delete_upload"];
         options?: never;
         head?: never;
-        /** @description Edit title, expiration or visibility without changing file bytes. */
+        /** @description Edit folder, title, expiration or visibility without changing file bytes. */
         patch: operations["update_upload"];
         trace?: never;
     };
@@ -1177,6 +1209,11 @@ export interface components {
             folder_id?: number | null;
             ids: string[];
         };
+        MoveUploadsInput: {
+            /** Format: int64 */
+            folder_id?: number | null;
+            ids: string[];
+        };
         MultipartCreateRequest: {
             content: string;
             file?: unknown[];
@@ -1450,10 +1487,28 @@ export interface components {
             /** @description Replace the visibility. Explicit `null` is invalid; omit this field to leave it unchanged. */
             visibility?: string;
         };
+        UploadFolderOverviewResource: {
+            items: components["schemas"]["UploadFolderResource"][];
+            /** Format: int64 */
+            total_count: number;
+            /** Format: int64 */
+            unfiled_count: number;
+        };
+        UploadFolderResource: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: int64 */
+            upload_count: number;
+        };
         UploadForm: {
             /** Format: date-time */
             expires_at?: string | null;
             file: unknown;
+            /** Format: int64 */
+            folder_id?: number | null;
             /** @description image or file */
             kind: string;
             title?: string | null;
@@ -1479,6 +1534,11 @@ export interface components {
              *     Use download_url directly; do not construct it from this field.
              */
             filename: string;
+            /**
+             * Format: int64
+             * @description Private to the owner's library. Missing when unfiled or not authorized.
+             */
+            folder_id?: number | null;
             /** Format: int64 */
             height?: number | null;
             id: string;
@@ -1498,12 +1558,24 @@ export interface components {
             /** Format: int64 */
             width?: number | null;
         };
+        UploadRevision: {
+            etag: string;
+            id: string;
+        };
+        UploadRevisionResponse: {
+            uploads: components["schemas"]["UploadRevision"][];
+        };
         UploadUpdate: {
             /**
              * Format: date-time
              * @description Omit to retain expiration; null removes it.
              */
             expires_at?: string | null;
+            /**
+             * Format: int64
+             * @description Omit to retain the folder; null moves to Uncategorized.
+             */
+            folder_id?: number | null;
             title?: string | null;
             visibility?: string | null;
         };
@@ -2642,6 +2714,10 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
+                /** @description Owner library only. Cannot be combined with unfiled=true. */
+                folder_id?: number;
+                /** @description Owner library only. */
+                unfiled?: boolean;
                 kind?: string;
                 visibility?: string;
                 expiration?: string;
@@ -5317,10 +5393,279 @@ export interface operations {
             };
         };
     };
+    list_upload_folders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The authenticated user's folders and counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadFolderOverviewResource"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description API key lacks upload:list */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_upload_folder: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required for session-cookie mutations */
+                "X-CSRF-Token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderInput"];
+            };
+        };
+        responses: {
+            /** @description Folder created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadFolderResource"];
+                };
+            };
+            /** @description Invalid folder name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description API key lacks upload:write or CSRF failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Folder name already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_upload_folder: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required for session-cookie mutations */
+                "X-CSRF-Token"?: string;
+            };
+            path: {
+                /** @description Folder ID */
+                folder_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Folder deleted; its uploads become unfiled with replacement entity tags */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadRevisionResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient permission or CSRF failure */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Folder not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    rename_upload_folder: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required for session-cookie mutations */
+                "X-CSRF-Token"?: string;
+            };
+            path: {
+                /** @description Folder ID */
+                folder_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderInput"];
+            };
+        };
+        responses: {
+            /** @description Folder renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadFolderResource"];
+                };
+            };
+            /** @description Invalid folder name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient permission or CSRF failure */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Folder not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Folder name already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     list_uploads: {
         parameters: {
             query?: {
                 q?: string;
+                /** @description Owner library only. Cannot be combined with unfiled=true. */
+                folder_id?: number;
+                /** @description Owner library only. */
+                unfiled?: boolean;
                 kind?: string;
                 visibility?: string;
                 expiration?: string;
@@ -5402,6 +5747,7 @@ export interface operations {
             query?: {
                 kind?: string;
                 filename?: string;
+                folder_id?: number;
                 title?: string;
                 visibility?: string;
                 expires_at?: string;
@@ -5460,6 +5806,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Upload folder not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Quota or idempotency conflict */
             409: {
                 headers: {
@@ -5489,6 +5844,78 @@ export interface operations {
             };
             /** @description Invalid upload or image */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    move_uploads: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required for session-cookie mutations */
+                "X-CSRF-Token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveUploadsInput"];
+            };
+        };
+        responses: {
+            /** @description Uploads moved with replacement entity tags */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadRevisionResponse"];
+                };
+            };
+            /** @description Invalid upload or folder selection */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient permission or CSRF failure */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upload or folder not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

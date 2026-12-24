@@ -40,6 +40,9 @@ fn extension(upload: &Upload) -> &'static str {
 pub(crate) struct UploadResource {
     id: String,
     owner_id: i64,
+    /// Private to the owner's library. Missing when unfiled or not authorized.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folder_id: Option<i64>,
     owner_username: Option<String>,
     kind: String,
     /// For images, only the owner's session or read-authorized key sees the original
@@ -89,7 +92,12 @@ fn resource(req: &HttpRequest, p: &Principal, u: Upload) -> UploadResource {
         let download = contract::absolute(req, &format!("/f/{id}{}", segment.path()));
         (None, download.clone(), download, None)
     };
+    let folder_id = u.folder_id.filter(|_| {
+        p.user_id() == Some(u.owner_id)
+            && (matches!(p, Principal::Session(_)) || p.can("upload:list") || p.can("upload:write"))
+    });
     UploadResource {
+        folder_id,
         url,
         direct_url,
         download_url,
@@ -119,6 +127,11 @@ fn resource(req: &HttpRequest, p: &Principal, u: Upload) -> UploadResource {
 #[serde(deny_unknown_fields)]
 pub(crate) struct UploadQuery {
     q: Option<String>,
+    /// Owner library only. Cannot be combined with unfiled=true.
+    #[param(minimum = 1)]
+    folder_id: Option<i64>,
+    /// Owner library only.
+    unfiled: Option<bool>,
     kind: Option<String>,
     visibility: Option<String>,
     expiration: Option<String>,
@@ -160,6 +173,8 @@ async fn listing(
         page,
         page_size,
         owner: q.owner_id,
+        folder_id: q.folder_id,
+        unfiled: q.unfiled.unwrap_or_default(),
         search: q.q.unwrap_or_default(),
         sort: q.sort,
         kind: q.kind,
@@ -187,7 +202,12 @@ async fn listing(
         items: result
             .items
             .into_iter()
-            .map(|u| resource(&req, &p, u))
+            .map(|mut u| {
+                if admin {
+                    u.folder_id = None;
+                }
+                resource(&req, &p, u)
+            })
             .collect(),
         pagination: contract::Pagination {
             page,
@@ -278,6 +298,10 @@ pub(crate) async fn get_upload(
 #[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 struct UploadUpdate {
+    /// Omit to retain the folder; null moves to Uncategorized.
+    #[serde(default, deserialize_with = "contract::optional_nullable")]
+    #[schema(minimum = 1)]
+    folder_id: Option<Option<i64>>,
     #[serde(default, deserialize_with = "contract::optional_non_null")]
     title: Option<String>,
     #[serde(default, deserialize_with = "contract::optional_non_null")]
@@ -324,7 +348,7 @@ async fn mutation(
     patch,
     path = "/uploads/{id}",
     tag = "uploads",
-    description = "Edit title, expiration or visibility without changing file bytes.",
+    description = "Edit folder, title, expiration or visibility without changing file bytes.",
     params(("id" = String,Path),("If-Match" = String,Header),("X-CSRF-Token" = Option<String>,Header)),
     request_body = UploadUpdate,
     responses(
@@ -348,10 +372,22 @@ pub(crate) async fn update_upload(
 ) -> HttpResponse {
     let (p, row) = attempt!(mutation(&req, &services, &id, "upload:write").await);
     let b = body.into_inner();
-    if b.title.is_none() && b.visibility.is_none() && b.expires_at.is_none() {
+    if b.folder_id.is_none()
+        && b.title.is_none()
+        && b.visibility.is_none()
+        && b.expires_at.is_none()
+    {
         return invalid("Empty update");
     }
+    if b.folder_id.is_some() && domain::account(&p, "upload:write").ok() != Some(row.owner_id) {
+        return error(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "Only the owner can organize uploads",
+        );
+    }
     let meta = Metadata {
+        folder_id: b.folder_id.unwrap_or(row.folder_id),
         title: b.title.unwrap_or_else(|| row.title.clone()),
         visibility: b.visibility.unwrap_or_else(|| row.visibility.clone()),
         expires_at: match b.expires_at {

@@ -6,6 +6,8 @@ use super::*;
 pub(crate) struct RawUpload {
     kind: Option<String>,
     filename: Option<String>,
+    #[param(value_type = Option<i64>, minimum = 1)]
+    folder_id: Option<String>,
     title: Option<String>,
     visibility: Option<String>,
     #[param(format=DateTime)]
@@ -20,6 +22,8 @@ struct UploadForm {
     file: String,
     /// image or file
     kind: String,
+    #[schema(minimum = 1)]
+    folder_id: Option<i64>,
     title: Option<String>,
     visibility: Option<String>,
     #[schema(format=DateTime)]
@@ -82,6 +86,7 @@ async fn multipart(
                 continue;
             }
             Some("kind") => &mut form.kind,
+            Some("folder_id") => &mut form.folder_id,
             Some("title") => &mut form.title,
             Some("visibility") => &mut form.visibility,
             Some("expires_at") => &mut form.expires_at,
@@ -117,6 +122,7 @@ async fn multipart(
         (status = 400, description = "Invalid request", body = crate::http::errors::ProblemDetails),
         (status = 401, description = "Authentication required or invalid bearer key", body = crate::http::errors::ProblemDetails),
         (status = 403, description = "Insufficient permissions or missing CSRF token", body = crate::http::errors::ProblemDetails),
+        (status = 404, description = "Upload folder not found", body = crate::http::errors::ProblemDetails),
         (status = 409, description = "Quota or idempotency conflict", body = crate::http::errors::ProblemDetails),
         (status = 413, description = "Upload exceeds the configured limit", body = crate::http::errors::ProblemDetails),
         (status = 415, description = "Unsupported media type", body = crate::http::errors::ProblemDetails),
@@ -162,6 +168,12 @@ pub(crate) async fn create_upload(
         }
     };
     let meta = Metadata {
+        folder_id: attempt!(form
+            .folder_id
+            .as_deref()
+            .map(str::parse::<i64>)
+            .transpose()
+            .map_err(invalid)),
         title: form.title.unwrap_or_default(),
         visibility: form.visibility.unwrap_or_else(|| "unlisted".into()),
         expires_at: attempt!(form

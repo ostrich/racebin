@@ -34,9 +34,14 @@ pub(super) fn add_scope_extensions(openapi: &mut utoipa::openapi::OpenApi) {
 
 pub(super) fn operation_scopes(operation_id: &str) -> &'static [&'static str] {
     match operation_id {
-        "list_uploads" => &["upload:list"],
+        "list_uploads" | "list_upload_folders" => &["upload:list"],
         "get_upload" => &["upload:read"],
-        "create_upload" | "update_upload" => &["upload:write"],
+        "create_upload"
+        | "update_upload"
+        | "create_upload_folder"
+        | "rename_upload_folder"
+        | "delete_upload_folder"
+        | "move_uploads" => &["upload:write"],
         "delete_upload" => &["upload:delete"],
         "admin_uploads" => &["upload:manage"],
         "list_pastes" | "list_folders" => &["paste:list"],

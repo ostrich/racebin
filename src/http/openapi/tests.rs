@@ -7,6 +7,8 @@ fn generated_contract_contains_every_supported_route() {
     for path in [
         "/",
         "/openapi.json",
+        "/upload-folders",
+        "/upload-folders/{folder_id}",
         "/uploads",
         "/uploads/{id}",
         "/admin/uploads",
@@ -64,6 +66,11 @@ fn generated_contract_contains_every_supported_route() {
         })
         .collect::<std::collections::HashSet<_>>();
     let expected_operation_ids = [
+        "list_upload_folders",
+        "create_upload_folder",
+        "rename_upload_folder",
+        "delete_upload_folder",
+        "move_uploads",
         "create_upload",
         "get_upload",
         "update_upload",

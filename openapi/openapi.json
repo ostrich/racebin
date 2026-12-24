@@ -1615,6 +1615,32 @@
         ],
         "type": "object"
       },
+      "MoveUploadsInput": {
+        "additionalProperties": false,
+        "properties": {
+          "folder_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
       "MultipartCreateRequest": {
         "anyOf": [
           {
@@ -2527,6 +2553,60 @@
         },
         "type": "object"
       },
+      "UploadFolderOverviewResource": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UploadFolderResource"
+            },
+            "type": "array"
+          },
+          "total_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unfiled_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total_count",
+          "unfiled_count"
+        ],
+        "type": "object"
+      },
+      "UploadFolderResource": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "upload_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "upload_count"
+        ],
+        "type": "object"
+      },
       "UploadForm": {
         "additionalProperties": false,
         "properties": {
@@ -2538,6 +2618,14 @@
             ]
           },
           "file": {},
+          "folder_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "kind": {
             "description": "image or file",
             "type": "string"
@@ -2610,6 +2698,14 @@
           "filename": {
             "description": "For images, only the owner's session or read-authorized key sees the original\nname. Other callers receive the upload ID plus the detected extension.\nUse download_url directly; do not construct it from this field.",
             "type": "string"
+          },
+          "folder_id": {
+            "description": "Private to the owner's library. Missing when unfiled or not authorized.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "height": {
             "format": "int64",
@@ -2688,6 +2784,35 @@
         ],
         "type": "object"
       },
+      "UploadRevision": {
+        "properties": {
+          "etag": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "etag"
+        ],
+        "type": "object"
+      },
+      "UploadRevisionResponse": {
+        "properties": {
+          "uploads": {
+            "items": {
+              "$ref": "#/components/schemas/UploadRevision"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "uploads"
+        ],
+        "type": "object"
+      },
       "UploadUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -2696,6 +2821,15 @@
             "format": "date-time",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "folder_id": {
+            "description": "Omit to retain the folder; null moves to Uncategorized.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -4719,6 +4853,26 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Owner library only. Cannot be combined with unfiled=true.",
+            "in": "query",
+            "name": "folder_id",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Owner library only.",
+            "in": "query",
+            "name": "unfiled",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -8953,6 +9107,381 @@
         ]
       }
     },
+    "/upload-folders": {
+      "get": {
+        "operationId": "list_upload_folders",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadFolderOverviewResource"
+                }
+              }
+            },
+            "description": "The authenticated user's folders and counts"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "API key lacks upload:list"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "uploads"
+        ],
+        "x-racebin-scopes": [
+          "upload:list"
+        ]
+      },
+      "post": {
+        "operationId": "create_upload_folder",
+        "parameters": [
+          {
+            "description": "Required for session-cookie mutations",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadFolderResource"
+                }
+              }
+            },
+            "description": "Folder created"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid folder name"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "API key lacks upload:write or CSRF failed"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Folder name already exists"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "uploads"
+        ],
+        "x-racebin-scopes": [
+          "upload:write"
+        ]
+      }
+    },
+    "/upload-folders/{folder_id}": {
+      "delete": {
+        "operationId": "delete_upload_folder",
+        "parameters": [
+          {
+            "description": "Folder ID",
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Required for session-cookie mutations",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadRevisionResponse"
+                }
+              }
+            },
+            "description": "Folder deleted; its uploads become unfiled with replacement entity tags"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Insufficient permission or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Folder not found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "uploads"
+        ],
+        "x-racebin-scopes": [
+          "upload:write"
+        ]
+      },
+      "patch": {
+        "operationId": "rename_upload_folder",
+        "parameters": [
+          {
+            "description": "Folder ID",
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Required for session-cookie mutations",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadFolderResource"
+                }
+              }
+            },
+            "description": "Folder renamed"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid folder name"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Insufficient permission or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Folder not found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Folder name already exists"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "uploads"
+        ],
+        "x-racebin-scopes": [
+          "upload:write"
+        ]
+      }
+    },
     "/uploads": {
       "get": {
         "description": "List owned uploads",
@@ -8964,6 +9493,26 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Owner library only. Cannot be combined with unfiled=true.",
+            "in": "query",
+            "name": "folder_id",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Owner library only.",
+            "in": "query",
+            "name": "unfiled",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -9154,6 +9703,106 @@
           "upload:list"
         ]
       },
+      "patch": {
+        "operationId": "move_uploads",
+        "parameters": [
+          {
+            "description": "Required for session-cookie mutations",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveUploadsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadRevisionResponse"
+                }
+              }
+            },
+            "description": "Uploads moved with replacement entity tags"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid upload or folder selection"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Insufficient permission or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Upload or folder not found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "uploads"
+        ],
+        "x-racebin-scopes": [
+          "upload:write"
+        ]
+      },
       "post": {
         "description": "One file per request. Multipart uses form fields only. Binary uploads require kind and filename query parameters. Accept text/plain for the direct URL. Idempotency keys are scoped to the owner while the upload exists.",
         "operationId": "create_upload",
@@ -9172,6 +9821,16 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "folder_id",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
             }
           },
           {
@@ -9290,6 +9949,16 @@
               }
             },
             "description": "Insufficient permissions or missing CSRF token"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Upload folder not found"
           },
           "409": {
             "content": {
@@ -9549,7 +10218,7 @@
         ]
       },
       "patch": {
-        "description": "Edit title, expiration or visibility without changing file bytes.",
+        "description": "Edit folder, title, expiration or visibility without changing file bytes.",
         "operationId": "update_upload",
         "parameters": [
           {

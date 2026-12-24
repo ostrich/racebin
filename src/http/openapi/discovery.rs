@@ -126,7 +126,7 @@ pub(super) async fn get_capabilities(services: web::Data<PasteService>) -> impl 
         scopes: vec![
             ScopeDescription {
                 id: "upload:list",
-                description: "List owned uploads",
+                description: "List owned uploads and upload folders",
             },
             ScopeDescription {
                 id: "upload:read",
@@ -134,7 +134,7 @@ pub(super) async fn get_capabilities(services: web::Data<PasteService>) -> impl 
             },
             ScopeDescription {
                 id: "upload:write",
-                description: "Create permitted uploads and edit owned metadata",
+                description: "Create permitted uploads and edit owned metadata and upload folders",
             },
             ScopeDescription {
                 id: "upload:delete",

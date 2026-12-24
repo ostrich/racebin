@@ -2,8 +2,8 @@ use super::*;
 
 #[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
-struct FolderInput {
-    name: String,
+pub(super) struct FolderInput {
+    pub(super) name: String,
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]

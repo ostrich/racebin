@@ -37,6 +37,7 @@ mod errors;
 mod folders;
 pub(crate) mod openapi;
 mod pastes;
+mod upload_folders;
 mod uploads;
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -91,6 +92,7 @@ pub fn configure(config: &mut web::ServiceConfig) {
                 .configure(openapi::configure)
                 .configure(account::configure)
                 .configure(folders::configure)
+                .configure(upload_folders::configure)
                 .configure(uploads::configure)
                 .configure(pastes::configure)
                 .configure(attachments::configure)
