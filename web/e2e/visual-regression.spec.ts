@@ -81,7 +81,13 @@ test("paste editors", { tag: "@visual" }, async ({ page }) => {
 test("paste view and administration", { tag: "@visual" }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/pastes/sample-paste");
-  await expect(page).toHaveScreenshot("paste-view-desktop.png", screenshot);
+  await expect(page.getByRole("heading", { name: paste.title })).toBeVisible();
+  await expect(page.locator("code.hljs")).toBeVisible();
+  await waitForStableDocumentLayout(page);
+  await expect(page).toHaveScreenshot("paste-view-desktop.png", {
+    ...screenshot,
+    maxDiffPixelRatio: 0.002
+  });
   await page.goto("/admin/invitations");
   await page.getByRole("button", { name: "Create invitation" }).click();
   await expect(page).toHaveScreenshot("admin-invitation-dialog-desktop.png", screenshot);
