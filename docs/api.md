@@ -216,8 +216,10 @@ curl -X POST \
   --data-binary @example.js
 ```
 
-With `Accept: text/plain`, creation returns only the absolute paste URL. JSON is
-the default. `Idempotency-Key` is optional but recommended for retried uploads;
+With `Accept: text/plain`, creation returns only the paste URL. It is absolute
+when `RACEBIN_PUBLIC_URL` is set. Otherwise, resolve the returned path against
+the server origin. JSON is the default.
+`Idempotency-Key` is optional but recommended for retried uploads;
 reuse with different content returns `409 Conflict`.
 Replays return the current resource, not a snapshot of the original body, and
 therefore require current non-consuming content access. A write-only key can

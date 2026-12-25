@@ -18,6 +18,10 @@ npm --prefix web ci
 The Playwright install command may require distribution packages when run on a
 minimal Linux host; CI uses `playwright install --with-deps chromium`.
 
+After changing Rust or frontend dependencies, regenerate the bundled license
+notices with `scripts/generate-third-party-licenses.sh`. This requires
+`cargo-about` and the frontend dependencies installed above.
+
 ## Browser platform and performance checks
 
 The browser suite includes IME-safe picker interaction, native popover dismissal

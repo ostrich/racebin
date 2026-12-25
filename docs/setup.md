@@ -16,7 +16,9 @@ does not require a separate JavaScript server at runtime.
 
 ## Requirements
 
-Building from source requires:
+For a local trial, the [quick start](../README.md#quick-start) uses the
+compiled frontend checked into `web/dist`. Rebuilding both the frontend and
+the server as shown below requires:
 
 - the current stable Rust toolchain;
 - Node.js 24 and npm;
