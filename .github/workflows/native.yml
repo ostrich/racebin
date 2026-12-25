@@ -1,0 +1,41 @@
+name: Native platform checks
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "43 9 1 * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native:
+    name: Build and run on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build server with the committed frontend
+        run: cargo build --locked --all-features --bin racebin
+      - name: Run unit and SQLite integration tests
+        run: cargo test --locked --all-features
+      - name: Exercise the native server over loopback
+        run: node scripts/smoke-native.mjs

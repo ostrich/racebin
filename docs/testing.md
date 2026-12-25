@@ -275,6 +275,31 @@ it at development, staging, production, or a database containing unrelated
 objects. The configured role must be able to create and drop objects in that
 schema.
 
+## Native Windows and macOS checks
+
+The separate **Native platform checks** workflow runs on the first of each
+month at 09:43 UTC, or from Actions → Native platform checks → Run workflow.
+It does not run on pushes or pull requests. Each hosted runner builds the
+server with the committed frontend and runs the Rust unit and SQLite tests.
+PostgreSQL and browser testing remain in Linux CI.
+
+To reproduce on any of the three platforms with stable Rust and Node.js 24,
+first ensure `RACEBIN_TEST_POSTGRES_URL` is **unset**. The PostgreSQL test
+recreates the public schema if that variable is set.
+
+```sh
+cargo build --locked --all-features --bin racebin
+cargo test --locked --all-features
+node scripts/smoke-native.mjs
+```
+
+The smoke test runs the debug binary (or the executable supplied as its first
+argument) on loopback with a temporary data directory. It ignores inherited
+Racebin settings, creates a disposable administrator, checks readiness, health
+and the embedded app shell, then verifies sign-in, a private text paste, and
+a byte-for-byte file upload and download. It stops the server and removes the
+temporary directory on exit. No npm install or platform-specific service is needed.
+
 ## CI workflow
 
 GitHub Actions begins with a small, tested path classifier. It selects broad
