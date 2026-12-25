@@ -159,9 +159,24 @@ mod tests {
     #[test]
     fn packaged_service_enforces_private_process_and_state_modes() {
         let unit = include_str!("../packaging/racebin.service");
-        assert!(unit.contains("User=racebin\nGroup=racebin"));
+        let service = unit
+            .lines()
+            .map(str::trim)
+            .skip_while(|line| *line != "[Service]")
+            .skip(1)
+            .take_while(|line| !line.starts_with('['))
+            .collect::<Vec<_>>();
+        for directive in [
+            "User=racebin",
+            "Group=racebin",
+            "UMask=0077",
+            "StateDirectoryMode=0700",
+        ] {
+            assert!(
+                service.contains(&directive),
+                "Missing [Service] directive: {directive}"
+            );
+        }
         assert!(include_str!("../packaging/racebin.sysusers").starts_with("u racebin "));
-        assert!(unit.contains("UMask=0077"));
-        assert!(unit.contains("StateDirectoryMode=0700"));
     }
 }
