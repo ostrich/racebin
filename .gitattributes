@@ -1,0 +1,2 @@
+# SQLx checksums the exact migration bytes, including line endings.
+migrations/**/*.sql text eol=lf

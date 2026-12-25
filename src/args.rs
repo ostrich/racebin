@@ -67,14 +67,9 @@ pub struct Args {
 
 impl Args {
     pub fn effective_database_url(&self) -> String {
-        self.database_url.clone().unwrap_or_else(|| {
-            format!(
-                "sqlite://{}?mode=rwc",
-                std::path::Path::new(&self.data_dir)
-                    .join("database.sqlite")
-                    .to_string_lossy()
-            )
-        })
+        self.database_url
+            .clone()
+            .unwrap_or_else(|| crate::database::sqlite_url(self.data_dir.as_ref()))
     }
 
     pub fn attachment_size_limit_bytes(&self) -> Result<usize, &'static str> {

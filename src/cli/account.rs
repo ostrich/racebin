@@ -45,7 +45,7 @@ pub(crate) async fn run_if_requested() -> Result<bool, String> {
     fs::create_dir_all(&data_dir).map_err(|error| error.to_string())?;
     let database_url = option(&arguments, "--database-url")
         .or_else(|| std::env::var("RACEBIN_DATABASE_URL").ok())
-        .unwrap_or_else(|| format!("sqlite://{data_dir}/database.sqlite?mode=rwc"));
+        .unwrap_or_else(|| crate::database::sqlite_url(data_dir.as_ref()));
     let repository = Database::open(&database_url, &data_dir).await?;
     repository.migrate().await?;
     let command = arguments.get(2).map(String::as_str).unwrap_or("help");

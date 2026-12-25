@@ -96,6 +96,6 @@ async fn api_responses_are_not_cacheable() {
         "private, no-store"
     );
     drop(app);
-    drop(repo);
+    repo.pool().close().await;
     std::fs::remove_dir_all(data_dir).unwrap();
 }

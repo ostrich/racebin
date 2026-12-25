@@ -264,6 +264,6 @@ pub(super) async fn paste_content_contract(repo: &Database) {
 async fn sqlite_paste_content_contract() {
     let (repo, data_dir) = sqlite_repository("content-security").await;
     paste_content_contract(&repo).await;
-    drop(repo);
+    repo.pool().close().await;
     std::fs::remove_dir_all(data_dir).unwrap();
 }

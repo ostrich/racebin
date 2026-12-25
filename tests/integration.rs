@@ -1,5 +1,5 @@
 use racebin::accounts::{self as accounts, api_keys};
-use racebin::database::{copy_database, Database, DatabaseKind};
+use racebin::database::{copy_database, sqlite_url, Database, DatabaseKind};
 use racebin::pastes::{NewAttachment, PasteInput, PasteQuery, PasteService, Principal};
 
 fn attachment(filename: &str, storage_key: &str, size_bytes: i64) -> NewAttachment {
@@ -33,13 +33,6 @@ mod paste_security;
 mod runners;
 #[path = "integration/uploads.rs"]
 mod uploads;
-
-fn sqlite_url(data_dir: &Path) -> String {
-    format!(
-        "sqlite://{}?mode=rwc",
-        data_dir.join("database.sqlite").display()
-    )
-}
 
 async fn sqlite_repository(label: &str) -> (Database, PathBuf) {
     let data_dir = std::env::temp_dir().join(format!("racebin-{label}-{}", uuid::Uuid::new_v4()));

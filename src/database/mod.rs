@@ -284,6 +284,16 @@ impl Database {
     }
 }
 
+/// SQLx Any parses a URL before SQLite decodes the filename. Keep the path
+/// opaque so a Windows drive letter is never interpreted as a host and port.
+pub fn sqlite_url(data_dir: &Path) -> String {
+    let path = data_dir.join("database.sqlite");
+    let encoded: String =
+        url::form_urlencoded::byte_serialize(path.to_string_lossy().as_bytes()).collect();
+    // SQLite percent-decodes paths, but unlike form fields, treats '+' literally.
+    format!("sqlite:{}?mode=rwc", encoded.replace('+', "%20"))
+}
+
 pub fn database_kind(url: &str) -> Result<DatabaseKind, String> {
     if url.starts_with("sqlite:") {
         Ok(DatabaseKind::Sqlite)

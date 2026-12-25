@@ -1,5 +1,20 @@
 use super::Database;
 
+#[test]
+fn sqlite_url_preserves_drive_letters_and_special_characters() {
+    use sqlx::ConnectOptions;
+    for directory in [
+        r"C:\Users\Example User\data",
+        "/tmp/a+#%20",
+        "relative path",
+    ] {
+        let dir = std::path::Path::new(directory);
+        let url = url::Url::parse(&super::sqlite_url(dir)).unwrap();
+        let options = sqlx::sqlite::SqliteConnectOptions::from_url(&url).unwrap();
+        assert_eq!(options.get_filename(), dir.join("database.sqlite"));
+    }
+}
+
 #[actix_web::test]
 async fn bundled_sqlite_includes_the_wal_page_size_security_fix() {
     let pool = sqlx::sqlite::SqlitePoolOptions::new()
@@ -26,10 +41,7 @@ async fn bundled_sqlite_includes_the_wal_page_size_security_fix() {
 async fn sqlite_schema_is_repeatable() {
     let data_dir = std::env::temp_dir().join(format!("racebin-schema-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&data_dir).unwrap();
-    let url = format!(
-        "sqlite://{}?mode=rwc",
-        data_dir.join("database.sqlite").display()
-    );
+    let url = super::sqlite_url(&data_dir);
     let repository = Database::open(&url, &data_dir).await.unwrap();
     repository.migrate().await.unwrap();
     repository.migrate().await.unwrap();
@@ -50,10 +62,7 @@ async fn cleanup_never_removes_an_actively_leased_upload() {
     let data_dir =
         std::env::temp_dir().join(format!("racebin-upload-lease-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&data_dir).unwrap();
-    let url = format!(
-        "sqlite://{}?mode=rwc",
-        data_dir.join("database.sqlite").display()
-    );
+    let url = super::sqlite_url(&data_dir);
     let repository = Database::open(&url, &data_dir).await.unwrap();
     repository.migrate().await.unwrap();
     let mut upload = crate::upload_storage::StagedUpload::create(
@@ -88,10 +97,7 @@ async fn legacy_rich_documents_migrate_without_losing_dependent_rows() {
         uuid::Uuid::new_v4()
     ));
     std::fs::create_dir_all(&data_dir).unwrap();
-    let url = format!(
-        "sqlite://{}?mode=rwc",
-        data_dir.join("database.sqlite").display()
-    );
+    let url = super::sqlite_url(&data_dir);
     let repository = Database::open(&url, &data_dir).await.unwrap();
     sqlx::raw_sql("CREATE TABLE _sqlx_migrations(version BIGINT PRIMARY KEY,description TEXT NOT NULL,installed_on TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,success BOOLEAN NOT NULL,checksum BLOB NOT NULL,execution_time BIGINT NOT NULL)")
             .execute(repository.pool()).await.unwrap();

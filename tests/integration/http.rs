@@ -11,10 +11,7 @@ mod tests {
     async fn fixture() -> (tempfile::TempDir, Database, PasteService, Principal) {
         let directory = tempfile::tempdir().unwrap();
         let data_dir = directory.path();
-        let url = format!(
-            "sqlite://{}?mode=rwc",
-            data_dir.join("database.sqlite").display()
-        );
+        let url = racebin::database::sqlite_url(data_dir);
         let repository = Database::open(&url, data_dir).await.unwrap();
         repository.migrate().await.unwrap();
         racebin::instance::settings::initialize(&repository, &racebin::args::ARGS)
